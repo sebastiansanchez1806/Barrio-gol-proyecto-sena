@@ -1,11 +1,8 @@
 <template>
   <header>
-    <!-- Header de escritorio -->
     <div class="d-none d-md-block">
       <Headerapp></Headerapp>
     </div>
-
-    <!-- Header para móviles -->
     <div class="d-block d-md-none">
       <headermobile></headermobile>
     </div>
@@ -17,6 +14,7 @@
         type="text"
         placeholder="Buscar por nombre, ciudad o posición..."
         class="search-input"
+        @input="handleSearchInput"
       />
     </div>
     <div class="profiles" :class="{ 'search-active': searchQuery }">
@@ -28,40 +26,37 @@
           :class="{
             'highlight': isHighlighted(profile.nombre),
             'single-match': filteredProfiles.length === 1
-          }">
-          <img 
-            :src="getImagenUrl(profile.imagen)" 
-            alt="Foto de perfil" 
-            class="profile-photo" 
-            @click="openModal(getImagenUrl(profile.imagen))"
+          }"
+          @click="verPerfil(profile.documento)">
+          <img
+            :src="getImagenUrl(profile.imagen)"
+            alt="Foto de perfil"
+            class="profile-photo"
+            @click.stop="openModal(getImagenUrl(profile.imagen))"
           />
           <div class="profile-info">
             <h3 class="tituloo" v-html="highlightName(profile.nombre)"></h3>
             <p class="profile-city">Ciudad: {{ profile.ciudad }}</p>
             <p class="profile-position">Posición: {{ profile.posicion }}</p>
           </div>
-          <button class="inspect-button" @click="verPerfil(profile.documento)">
-Ver Perfil
-</button>
         </div>
-        
+        <div class="observer" ref="observer"></div>
       </template>
       <p v-else class="no-results">
         {{ searchQuery ? `No hay resultados para "${searchQuery}"` : 'Comienza a escribir para buscar...' }}
       </p>
     </div>
-
-    <!-- Modal de imagen -->
+    <div v-if="loading" class="loading-spinner">Cargando...</div>
+    
     <div v-if="isModalOpen" class="modal-overlay" @click="closeModal">
-<div class="modal-content">
-  <img 
-    :src="selectedImage" 
-    alt="Imagen completa" 
-    class="modal-image"
-  />
-
-</div>
-</div>
+      <div class="modal-content">
+        <img
+          :src="selectedImage"
+          alt="Imagen completa"
+          class="modal-image"
+        />
+      </div>
+    </div>
   </div>
 </template>
 
@@ -70,6 +65,7 @@ import Headerapp from "./Headerapp.vue";
 import headermobile from "./headermobile.vue";
 import axios from "axios";
 import { useUsuarios } from "@/stores/usuario";
+
 export default {
   name: "ProfileViewer",
   components: {
@@ -81,1444 +77,396 @@ export default {
       searchQuery: "",
       profiles: [],
       isModalOpen: false,
-      selectedImage: "", 
-
+      selectedImage: "",
+      
+      // NUEVAS PROPIEDADES PARA EL SCROLL INFINITO
+      page: 1, // Página actual
+      perPage: 20, // Cantidad de elementos por página (debe coincidir con el backend)
+      hasMore: true, // Indica si hay más datos para cargar
+      loading: false, // Indicador de carga
+      observer: null, // Instancia del IntersectionObserver
     };
   },
   computed: {
     filteredProfiles() {
-      const normalizedQuery = this.removeAccents(this.searchQuery.toLowerCase());
-
-      return this.profiles.filter(
-        (profile) =>
-          this.removeAccents(profile.nombre.toLowerCase()).includes(normalizedQuery) ||
-          this.removeAccents(profile.ciudad.toLowerCase()).includes(normalizedQuery) ||
-          this.removeAccents(profile.posicion.toLowerCase()).includes(normalizedQuery)
-      );
+      // Si hay una búsqueda activa, filtramos los perfiles ya cargados
+      if (this.searchQuery) {
+        const normalizedQuery = this.removeAccents(this.searchQuery.toLowerCase());
+        return this.profiles.filter(
+          (profile) =>
+            this.removeAccents(profile.nombre.toLowerCase()).includes(normalizedQuery) ||
+            this.removeAccents(profile.ciudad.toLowerCase()).includes(normalizedQuery) ||
+            this.removeAccents(profile.posicion.toLowerCase()).includes(normalizedQuery)
+        );
+      }
+      // Si no hay búsqueda, mostramos todos los perfiles cargados
+      return this.profiles;
     },
   },
   methods: {
     isHighlighted(name) {
       const normalizedQuery = this.removeAccents(this.searchQuery.toLowerCase());
-      return (
-        normalizedQuery &&
-        this.removeAccents(name.toLowerCase()).includes(normalizedQuery)
-      );
+      return normalizedQuery && this.removeAccents(name.toLowerCase()).includes(normalizedQuery);
     },
     highlightName(name) {
       if (!this.searchQuery) return name;
-
       const regex = new RegExp(`(${this.searchQuery})`, "gi");
       return name.replace(regex, '<span class="highlight-text">$1</span>');
     },
     verPerfil(documento) {
-  this.$router.push(`/perfiles/${documento}`); // Redirige usando el documento
-},
+      this.$router.push(`/perfiles/${documento}`);
+    },
     removeAccents(str) {
-      return str.normalize("NFD").replace(/[̀-ͯ]/g, "");
+      return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     },
     openModal(imageUrl) {
-  this.selectedImage = imageUrl; 
-  this.isModalOpen = true;
-},
-closeModal() {
-  this.isModalOpen = false;
-  this.selectedImage = "";
-},
-    saveSearchQuery() {
-      localStorage.setItem("searchQuery", this.searchQuery);
+      this.selectedImage = imageUrl;
+      this.isModalOpen = true;
     },
-    loadSearchQuery() {
-      this.searchQuery = localStorage.getItem("searchQuery") || "";
+    closeModal() {
+      this.isModalOpen = false;
+      this.selectedImage = "";
     },
-    async getUsuarios() {
-      const movistore = useUsuarios()
-    try {
-      const response = await axios.get(`http://localhost:8000/usuarios/${movistore.usuario.documento}`);
-      this.profiles = response.data; // Asignar los usuarios obtenidos a la variable `usuarios`
-    } catch (error) {
-      console.error('Error al obtener los torneos:', error);
+    getImagenUrl(path) {
+      return `http://127.0.0.1:8000/${path}`;
+    },
+    
+    // NUEVAS FUNCIONES PARA EL SCROLL INFINITO
+    async getUsuarios(reset = false) {
+      if (this.loading || !this.hasMore) return;
+      
+      this.loading = true;
+      const movistore = useUsuarios();
+      
+      // Si reset es true, reiniciamos la paginación y la lista
+      if (reset) {
+        this.page = 1;
+        this.profiles = [];
+        this.hasMore = true;
+      }
+      
+      try {
+        const skip = (this.page - 1) * this.perPage;  
+        // CÓDIGO CORREGIDO
+        const response = await axios.get(
+          `http://localhost:8000/usuarios?documento_user=${movistore.usuario.documento}&skip=${skip}&limit=${this.perPage}`
+        );
+        
+        const newProfiles = response.data;
+        this.profiles = [...this.profiles, ...newProfiles];
+        this.hasMore = newProfiles.length === this.perPage; // Si el array es más corto, no hay más datos
+        this.page++;
+        
+      } catch (error) {
+        console.error('Error al obtener los usuarios:', error);
+        // Si hay un error, asumimos que no hay más datos para evitar bucles infinitos
+        if (error.response && error.response.status === 404) {
+          this.hasMore = false;
+        }
+      } finally {
+        this.loading = false;
+      }
+    },
+    
+    // Función para manejar la búsqueda de manera óptima
+    handleSearchInput() {
+      // Si la búsqueda está activa, no hacemos nada con la paginación
+      if (this.searchQuery) {
+        this.hasMore = false; // Deshabilitamos la carga por scroll mientras se busca
+      } else {
+        // Si se borra la búsqueda, reiniciamos el scroll infinito
+        this.hasMore = true;
+        this.getUsuarios(true); // Reinicia la carga desde la página 1
+      }
+    },
+    
+    // Inicializa el IntersectionObserver
+    initObserver() {
+      // Desconecta el observador anterior si existe
+      if (this.observer) {
+        this.observer.disconnect();
+      }
+      
+      this.observer = new IntersectionObserver(entries => {
+        // Si el "sentinela" está visible en la pantalla
+        if (entries[0].isIntersecting && !this.loading && this.hasMore && !this.searchQuery) {
+          this.getUsuarios();
+        }
+      }, {
+        root: this.$refs.viewer, // El contenedor con scroll
+        rootMargin: '100px', // Cargar antes de llegar al final
+        threshold: 0
+      });
+      
+      // Observa el elemento 'observer'
+      this.observer.observe(this.$refs.observer);
     }
   },
-
-   getImagenUrl : (path) =>{
-    return `http://127.0.0.1:8000/${path}`;
-  },
-  
-  },
   watch: {
-    searchQuery: "saveSearchQuery",
+    // Escucha los cambios en searchQuery
+    searchQuery(newVal) {
+      if (!newVal) {
+        this.profiles = []; // Limpia la lista si se borra la búsqueda
+      }
+    },
   },
-  created() {
-    this.loadSearchQuery();
-    this.getUsuarios();
+  async mounted() {
+    const movistore = useUsuarios();
+    this.searchQuery = movistore.usuario.searchQuery || "";
+
+    // Carga inicial de usuarios
+    await this.getUsuarios();
+
+    // Inicializa el observador después de la primera carga y si hay un contenedor de scroll
+    if (this.$refs.observer && this.profiles.length > 0) {
+      this.initObserver();
+    }
+  },
+  beforeUnmount() {
+    // Desconecta el observador para evitar fugas de memoria
+    if (this.observer) {
+      this.observer.disconnect();
+    }
   },
 };
-
-
 </script>
 
 <style scoped>
 /* Estilos generales para el contenedor principal */
+header {
+  margin-bottom: 20%;
+}
+
 .profile-viewer {
-  max-width: 800px;
-  margin: auto;
+  max-width: 1200px; /* Aumentado para PC */
+  min-width: 900px; /* Aumentado para PC */
+  max-height: 800px;
+  min-height: 400px;
+  width: 90%;
+  margin: 5% auto;
   padding: 20px;
   font-family: Arial, sans-serif;
   background-color: #000000;
-  border: 3px solid white;
+  border: 3px solid #d4af37;
   border-radius: 10px;
-  box-shadow: 3px 8px 15px rgb(255, 255, 255);
-  margin-top: 50%;
+  box-shadow: 0 0 15px #d4af37;
+  transition: box-shadow 0.3s ease-in-out;
+  overflow-y: auto; /* Permite scroll vertical */
 }
 
 .profile-viewer:hover {
-  box-shadow: 0 12px 20px rgb(255, 230, 8);
+  box-shadow: 0 0 25px #d4af37;
 }
 
+/* Barra de búsqueda */
 .search-bar {
-  margin-bottom: 20px;
-}
-
-.search-bar.searching {
-  background-color: #f0e6d2;
-  border: 2px solid #d4af37;
-  border-radius: 8px;
-  padding: 10px;
-  transition: background-color 0.3s, border-color 0.3s;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  margin: -20px -20px 20px -20px;
+  padding: 20px;
+  background-color: #000000;
+  border-bottom: 1px solid #d4af37;
 }
 
 .search-input {
   width: 100%;
   padding: 12px;
   font-size: 16px;
-  border: 1px solid #ccc;
+  border: 1px solid #d4af37;
   border-radius: 5px;
+  background-color: #000000;
+  color: #ffffff;
   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
   transition: box-shadow 0.3s, border-color 0.3s;
   text-align: center;
 }
 
-.search-input:focus {
-  border-color: #d4af37;
-  box-shadow: 0 6px 10px rgba(0, 0, 0, 0.15);
+.search-input::placeholder {
+  color: rgba(255, 255, 255, 0.5);
 }
 
+.search-input:focus {
+  border-color: #d4af37;
+  box-shadow: 0 0 10px #d4af37;
+  outline: none;
+}
+
+/* Lista de perfiles */
 .profiles {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  min-height: 200px;
+  padding-top: 50px; /* Para evitar que la barra de búsqueda tape el primer elemento */
 }
 
-.profiles.search-active {
-  border-radius: 10px;
-  padding: 10px;
-  transition: background-color 0.3s, border-color 0.3s;
-}
-
+/* Tarjeta de perfil */
 .profile-card {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 15px;
   padding: 15px;
-  border: 2px solid #ccc;
+  border: 2px solid #ffffff;
   border-radius: 10px;
-  background: linear-gradient(to bottom, #222222, #111111);
-
+  background: linear-gradient(to right, #1a1a1a, #2a2a2a);
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-  transition: transform 0.3s, box-shadow 0.3s;
-  width: 100%;
-  box-shadow: 0 0 10px white;
+  transition: transform 0.3s, box-shadow 0.3s, background 0.3s;
+  cursor: pointer;
 }
 
 .profile-card:hover {
   transform: translateY(-5px);
-  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2);
-  background-color: #f4f4f4;
-  color: black;
-  border: solid rgb(255, 213, 0) 1px;
-  box-shadow: 0 0 20px rgb(255, 238, 0);
+  background: linear-gradient(to right, #2a2a2a, #3a3a3a);
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2), 0 0 15px #d4af37;
 }
 
 .profile-card.highlight {
   border-color: #d4af37;
-  background-color: #696969;
+  background: linear-gradient(to right, #222222, #333333);
 }
 
 .profile-card.single-match {
-  border-color: #007bff;
-  background-color: #faffcc;
-  color: black;
+  border-color: #d4af37;
+  box-shadow: 0 0 20px #d4af37;
 }
 
+/* Foto de perfil */
 .profile-photo {
-  width: 70px;
-  height: 70px;
+  width: 80px;
+  height: 80px;
   border-radius: 50%;
   object-fit: cover;
-  border: 2px solid #ffffff;
+  border: 3px solid #d4af37;
   cursor: pointer;
   transition: transform 0.3s ease, box-shadow 0.3s ease;
 }
-.tituloo{
-  color: rgb(255, 213, 0);
- font-family: Georgia, 'Times New Roman', Times, serif;
- font-size: 50%;
- text-decoration: underline;
-}
+
 .profile-photo:hover {
   transform: scale(1.05);
-  box-shadow: 0 0 10px gold;
+  box-shadow: 0 0 15px #d4af37;
 }
 
+/* Información del perfil */
 .profile-info {
   flex-grow: 1;
 }
 
-.profile-info h3 {
+.tituloo {
+  color: #d4af37;
+  font-family: 'Georgia', 'Times New Roman', Times, serif;
+  font-size: 1.2rem;
   margin: 0;
-  font-size: 18px;
-  text-shadow: 1px 1px 2px rgba(123, 255, 0, 0.3);
+  text-shadow: 0 0 5px rgba(212, 175, 55, 0.5);
+  text-transform: uppercase;
 }
 
-.profile-info h3 .highlight-text {
-  background-color: #d4af37;
-  color: white;
-  padding: 0 3px;
-  border-radius: 3px;
-  text-decoration: underline;
+.tituloo:hover {
+  color: rgba(212, 175, 55, 0.8);
 }
 
 .profile-city, .profile-position {
-  font-size: 14px;
-  color: #808080;
+  font-size: 0.9rem;
+  font-family: Georgia, 'Times New Roman', Times, serif;
+  color: rgba(255, 255, 255, 0.6);
+  margin: 0;
 }
 
-.inspect-button {
-  padding: 8px 15px;
-  background-image: url('https://static.vecteezy.com/system/resources/thumbnails/000/549/015/small/vector-apr-2018-19.jpg');
-  color: rgb(0, 0, 0);
+.highlight-text {
+  color: #ffffff;
+  background-color: #d4af37;
+  padding: 0 5px;
+  border-radius: 3px;
   font-weight: bold;
-  border: none;
-  border-radius: 5px;
-  cursor: pointer;
-  box-shadow: 0 0px 8px rgba(247, 247, 247, 0.932);
-  transition: background-color 0.3s, box-shadow 0.3s;
-  border: 3px solid black;
 }
 
-.inspect-button:hover {
-  background-color: #bfa328;
-  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.2);
-  transform: scale(1.1);
-}
-
-.inspect-button:active {
-  background-color: #9e8f24;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-}
-
+/* Sin resultados */
 .no-results {
   text-align: center;
-  color: #666;
+  color: rgba(255, 255, 255, 0.7);
   font-style: italic;
   margin-top: 20px;
-  font-size: 180%;
+  font-size: 1.2rem;
 }
 
-/* Estilos del modal */
+/* Modal de imagen */
 .modal-overlay {
   position: fixed;
   top: 0;
   left: 0;
   width: 100vw;
-  height: 50vw;
-  background: rgba(0, 0, 0, 0.8);
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.9);
   display: flex;
   justify-content: center;
   align-items: center;
   z-index: 1000;
+  cursor: pointer;
 }
 
 .modal-content {
   position: relative;
+  max-width: 90%;
+  max-height: 90%;
 }
 
 .modal-image {
-
-  width: 80vh;
-  height: 70vh;
-  border: 5px solid white;
+  max-width: 100%;
+  max-height: 100%;
+  border: 5px solid #ffffff;
   border-radius: 10px;
-  margin: auto;
+  box-shadow: 0 0 20px rgba(255, 255, 255, 0.5);
 }
 
-.modal-overlay:hover {
-  cursor: pointer;
-}
-
-
-@media (min-width: 320px) and (max-width: 480px) {
+/* --- Media Queries para responsividad --- */
+@media (max-width: 768px) {
   .profile-viewer {
-    max-width: 400px;
-    margin: auto;
-    padding: 5%;
-    font-family: Arial, sans-serif;
-    background-color: #000000;
-    border: 3px solid white;
-    border-radius: 10px;
-    box-shadow: 3px 8px 15px rgb(255, 255, 255);
-    margin-top: 50%;
+    width: 95%; 
+    min-width: unset; 
+    max-width: unset;
+    min-height: 300px;
+    max-height: 600px;
+    padding: 10px;
+    margin-top: 50px; 
+    margin-bottom: 50px;
   }
-.profile-viewer:hover {
-  box-shadow: 0 12px 20px rgb(255, 230, 8);
-}
   
   .search-bar {
-    margin-bottom: 15px;
+    margin: -10px -10px 10px -10px;
+    padding: 10px;
   }
 
-  
   .search-input {
-    width: 100%;
-    padding: 3%;
+    padding: 10px;
+    font-size: 14px;
+  }
+
+  .profiles {
+    gap: 15px; 
+    padding-top: 40px; 
+  }
+
+  .profile-card {
+    flex-direction: column;
+    text-align: center;
+    padding: 10px;
+  }
+
+  .profile-photo {
+    width: 80px;
+    height: 80px;
+    margin-bottom: 5px;
+  }
+
+  .profile-info {
+    text-align: center;
+  }
+  
+  .tituloo {
     font-size: 1rem;
-    border: 1px solid #ccc;
-    border-radius: 5px;
-    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-    transition: box-shadow 0.3s, border-color 0.3s;
-    text-align: center;
-  }
-  
-  .search-input:focus {
-    border-color: #d4af37;
-    box-shadow: 0 6px 10px rgba(0, 0, 0, 0.15);
-  }
-  
-  .profiles {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    min-height: 200px;
-  }
-  
-  .profiles.search-active {
-    border-radius: 10px;
-    padding: 10px;
-    transition: background-color 0.3s, border-color 0.3s;
-  }
-  
-  .profile-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 15px;
-    padding: 15px;
-    border: 2px solid #ccc;
-    border-radius: 10px;
-    background-color: #222222;
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-    transition: transform 0.3s, box-shadow 0.3s;
-    width: 100%;
-    box-shadow: 0 0 10px white;
-  }
-             
-  .profile-photo {
-    width: 70px;
-    height: 70px;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 2px solid #ffffff;
-    cursor: pointer;
   }
 
-  .profile-info {
-    flex-grow: 1;
-  }
-  
-  .profile-info h3 {
-    margin: 0;
-    font-size: 18px;
-    text-shadow: 1px 1px 2px rgb(0, 0, 0);
-  }
-  
-  .profile-info h3 .highlight-text {
-    background-color: #d4af37;
-    color: white;
-    padding: 0 3px;
-    border-radius: 3px;
-    text-decoration: underline;
-  }
-  
   .profile-city, .profile-position {
-    font-size: 1.05rem;
-    color: #808080;
+    font-size: 0.8rem;
   }
-  
-  .inspect-button {
-    padding: 1% 1%;
-    background-image: url('https://static.vecteezy.com/system/resources/thumbnails/000/549/015/small/vector-apr-2018-19.jpg');
-    color: rgb(0, 0, 0);
-    font-weight: bold;
-    border: none;
-    border-radius: 5px;
-    cursor: pointer;
-    box-shadow: 0 0px 8px rgba(247, 247, 247, 0.932);
-    transition: background-color 0.3s, box-shadow 0.3s;
-    border: 3px solid black;
-    margin-left: -10%;
-    margin-top: 10%;
-  }
-  
-  .inspect-button:hover {
-    background-color: #bfa328;
-    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.2);
-    transform: scale(1.1);
-  }
-  
-  .inspect-button:active {
-    background-color: #9e8f24;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-    
-  }
-  
-  .no-results {
-    text-align: center;
-    color: #666;
-    font-style: italic;
-    margin-top: 20px;
-    font-size: 180%;
-  }
-  
-  /* Estilos del modal */
-  .modal-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.8);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    z-index: 1000;
-  }
-  
-  .modal-content {
-    position: relative;
-  }
-  
-  .modal-image {
-    max-width: 100%;  
-    max-height: 100%;
-    border: 5px solid white;
-    border-radius: 10px;
-  }
-  
-  .modal-overlay:hover {
-    cursor: pointer;
-  }
-  
-
-  
 }
-/*  Media queries para diferentes tamaños de pantalla  desde 481 px hasta 600px */
-@media (min-width: 481px) and (max-width: 600px) {
-  .profile-viewer {
-    max-width: 100%;
-    margin: auto;
-    padding: 5%;
-    font-family: Arial, sans-serif;
-    background-color: #000000;
-    border: 3px solid white;
-    border-radius: 10px;
-    box-shadow: 3px 8px 15px rgb(255, 255, 255);
-    margin-top: 40%;
-  }
-.profile-viewer:hover {
-  box-shadow: 0 12px 20px rgb(255, 230, 8);
-}
-  
-  .search-bar {
-    margin-bottom: 15px;
-  }
-
-  
-  .search-input {
-    width: 100%;
-    padding: 3%;
-    font-size: 1rem;
-    border: 1px solid #ccc;
-    border-radius: 5px;
-    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-    transition: box-shadow 0.3s, border-color 0.3s;
-    text-align: center;
-  }
-  
-  .search-input:focus {
-    border-color: #d4af37;
-    box-shadow: 0 6px 10px rgba(0, 0, 0, 0.15);
-  }
-  
-  .profiles {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    min-height: 200px;
-  }
-  
-  .profiles.search-active {
-    border-radius: 10px;
-    padding: 10px;
-    transition: background-color 0.3s, border-color 0.3s;
-  }
-  
-  .profile-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 15px;
-    padding: 15px;
-    border: 2px solid #ccc;
-    border-radius: 10px;
-    background-color: #222222;
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-    transition: transform 0.3s, box-shadow 0.3s;
-    width: 100%;
-    box-shadow: 0 0 10px white;
-  }
-             
-  .profile-photo {
-    width: 70px;
-    height: 70px;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 2px solid #ffffff;
-    cursor: pointer;
-  }
-
-  .profile-info {
-    flex-grow: 1;
-  }
-  .profile-info h3 {
-    margin: 0;
-    font-size: 18px;
-    text-shadow: 1px 1px 2px rgb(0, 0, 0);
-  }
-  
-  .profile-info h3 .highlight-text {
-    background-color: #d4af37;
-    color: white;
-    padding: 0 3px;
-    border-radius: 3px;
-    text-decoration: underline;
-  }
-  
-  .profile-city, .profile-position {
-    font-size: 1.05rem;
-    color: #808080;
-  }
-  
-  .inspect-button {
-    padding: 1% 1%;
-    background-image: url('https://static.vecteezy.com/system/resources/thumbnails/000/549/015/small/vector-apr-2018-19.jpg');
-    color: rgb(0, 0, 0);
-    font-weight: bold;
-    border: none;
-    border-radius: 5px;
-    cursor: pointer;
-    box-shadow: 0 0px 8px rgba(247, 247, 247, 0.932);
-    transition: background-color 0.3s, box-shadow 0.3s;
-    border: 3px solid black;
-    margin-left: -10%;
-  }
-  
-  .inspect-button:hover {
-    background-color: #bfa328;
-    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.2);
-    transform: scale(1.1);
-  }
-  
-  .inspect-button:active {
-    background-color: #9e8f24;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-    
-  }
-  
-  .no-results {
-    text-align: center;
-    color: #666;
-    font-style: italic;
-    margin-top: 20px;
-    font-size: 180%;
-  }
-  /* Estilos del modal */
-  .modal-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.8);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    z-index: 1000;
-  }
-  
-  .modal-content {
-    position: relative;
-  }
-  
-  .modal-image {
-    max-width: 80%;  
-    max-height: 80%;
-    border: 5px solid white;
-    border-radius: 10px;
-  }
-  
-  .modal-overlay:hover {
-    cursor: pointer;
-  }
-  
-}
-@media (min-width: 601px) and (max-width: 768px) {
-
-  .profile-viewer {
-    width: 130%;
-    max-width: 150%;
-    margin: auto;
-    padding: 5%;
-    font-family: Arial, sans-serif;
-    background-color: #000000;
-    border: 3px solid white;
-    border-radius: 10px;
-    box-shadow: 3px 8px 15px rgb(255, 255, 255);
-    margin-top: 40%;
-    margin-left: -15%;
-  } 
-  .profile-viewer:hover {
-  box-shadow: 0 12px 20px rgb(255, 230, 8);
-}
-
-  
-  .search-bar {
-    margin-bottom: 15px;
-  }
-
-  
-  .search-input {
-    width: 100%;
-    padding: 3%;
-    font-size: 1rem;
-    border: 1px solid #ccc;
-    border-radius: 5px;
-    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-    transition: box-shadow 0.3s, border-color 0.3s;
-    text-align: center;
-  }
-  
-  .search-input:focus {
-    border-color: #d4af37;
-    box-shadow: 0 6px 10px rgba(0, 0, 0, 0.15);
-  }
-  
-  .profiles {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    min-height: 200px;
-  }
-  
-  .profiles.search-active {
-    border-radius: 10px;
-    padding: 10px;
-    transition: background-color 0.3s, border-color 0.3s;
-  }
-  
-  .profile-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 15px;
-    padding: 15px;
-    border: 2px solid #ccc;
-    border-radius: 10px;
-    background-color: #222222;
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-    transition: transform 0.3s, box-shadow 0.3s;
-    width: 100%;
-    box-shadow: 0 0 10px white;
-  }
-             
-  .profile-photo {
-    width: 70px;
-    height: 70px;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 2px solid #ffffff;
-    cursor: pointer;
-  }
-
-  
-  .profile-info {
-    flex-grow: 1;
-  }
-  .profile-info h3 {
-    margin: 0;
-    font-size: 18px;
-    text-shadow: 1px 1px 2px rgb(0, 0, 0);
-  }
-  
-  .profile-info h3 .highlight-text {
-    background-color: #d4af37;
-    color: white;
-    padding: 0 3px;
-    border-radius: 3px;
-    text-decoration: underline;
-  }
-  
-  .profile-city, .profile-position {
-    font-size: 1.05rem;
-    color: #808080;
-  }
-  
-  .inspect-button {
-    padding: 1% 1%;
-    background-image: url('https://static.vecteezy.com/system/resources/thumbnails/000/549/015/small/vector-apr-2018-19.jpg');
-    color: rgb(0, 0, 0);
-    font-weight: bold;
-    border: none;
-    border-radius: 5px;
-    cursor: pointer;
-    box-shadow: 0 0px 8px rgba(247, 247, 247, 0.932);
-    transition: background-color 0.3s, box-shadow 0.3s;
-    border: 3px solid black;
-    margin-left: -10%;
-  }
-  
-  .inspect-button:hover {
-    background-color: #bfa328;
-    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.2);
-    transform: scale(1.1);
-  }
-  
-  .inspect-button:active {
-    background-color: #9e8f24;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-    
-  }
-  
-  .no-results {
-    text-align: center;
-    color: #666;
-    font-style: italic;
-    margin-top: 20px;
-    font-size: 180%;
-  }
-  
-  /* Estilos del modal */
-  .modal-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.8);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    z-index: 1000;
-  }
-  
-  .modal-content {
-    position: relative;
-  }
-  
-  .modal-image {
-    max-width: 60%;  
-    max-height: 60%;
-    border: 5px solid white;
-    border-radius: 10px;
-  }
-  
-  .modal-overlay:hover {
-    cursor: pointer;
-  }
-
-  
-}
-
-@media (min-width: 769px) and (max-width: 1024px) {
-
-  .profile-viewer {
-    width: 140%;
-    max-width: 150%;
-    margin: auto;
-    padding: 5%;
-    font-family: Arial, sans-serif;
-    background-color: #000000;
-    border: 3px solid white;
-    border-radius: 10px;
-    box-shadow: 3px 8px 15px rgb(255, 255, 255);
-    margin-top: 40%;
-    margin-left: -20%;
-  } 
-  .profile-viewer:hover {
-  box-shadow: 0 12px 20px rgb(255, 230, 8);
-}
-
-  
-  .search-bar {
-    margin-bottom: 15px;
-  }
-
-  
-  .search-input {
-    width: 100%;
-    padding: 3%;
-    font-size: 1rem;
-    border: 1px solid #ccc;
-    border-radius: 5px;
-    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-    transition: box-shadow 0.3s, border-color 0.3s;
-    text-align: center;
-  }
-  
-  .search-input:focus {
-    border-color: #d4af37;
-    box-shadow: 0 6px 10px rgba(0, 0, 0, 0.15);
-  }
-  
-  .profiles {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    min-height: 200px;
-  }
-  
-  .profiles.search-active {
-    border-radius: 10px;
-    padding: 10px;
-    transition: background-color 0.3s, border-color 0.3s;
-  }
-  
-  .profile-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 15px;
-    padding: 15px;
-    border: 2px solid #ccc;
-    border-radius: 10px;
-    background-color: #222222;
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-    transition: transform 0.3s, box-shadow 0.3s;
-    width: 100%;
-    box-shadow: 0 0 10px white;
-  }
-             
-  .profile-photo {
-    width: 70px;
-    height: 70px;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 2px solid #ffffff;
-    cursor: pointer;
-  }
-
-  .profile-info {
-    flex-grow: 1;
-  }
-  .profile-info h3 {
-    margin: 0;
-    font-size: 18px;
-    text-shadow: 1px 1px 2px rgb(0, 0, 0);
-  }
-  
-  .profile-info h3 .highlight-text {
-    background-color: #d4af37;
-    color: white;
-    padding: 0 3px;
-    border-radius: 3px;
-    text-decoration: underline;
-  }
-  
-  .profile-city, .profile-position {
-    font-size: 1.05rem;
-    color: #808080;
-  }
-  
-  .inspect-button {
-    padding: 1% 1%;
-    background-image: url('https://static.vecteezy.com/system/resources/thumbnails/000/549/015/small/vector-apr-2018-19.jpg');
-    color: rgb(0, 0, 0);
-    font-weight: bold;
-    border: none;
-    border-radius: 5px;
-    cursor: pointer;
-    box-shadow: 0 0px 8px rgba(247, 247, 247, 0.932);
-    transition: background-color 0.3s, box-shadow 0.3s;
-    border: 3px solid black;
-    margin-left: -10%;
-  }
-  
-  .inspect-button:hover {
-    background-color: #bfa328;
-    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.2);
-    transform: scale(1.1);
-  }
-  
-  .inspect-button:active {
-    background-color: #9e8f24;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-    
-  }
-  
-  .no-results {
-    text-align: center;
-    color: #666;
-    font-style: italic;
-    margin-top: 20px;
-    font-size: 180%;
-  }
-  
-  /* Estilos del modal */
-  .modal-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.8);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    z-index: 1000;
-  }
-  
-  .modal-content {
-    position: relative;
-  }
-  
-  .modal-image {
-    max-width: 50%;  
-    max-height: 50%;
-    border: 5px solid white;
-    border-radius: 10px;
-  }
-  
-  .modal-overlay:hover {
-    cursor: pointer;
-  }
-
-}
-
-
-@media (min-width: 1025px) and (max-width: 1440px) {
-  .profile-viewer {
-    width: 180%;
-    max-width: 200%;
-    margin: auto;
-    padding: 5%;
-    font-family: Arial, sans-serif;
-    background-color: #000000;
-    border: 3px solid white;
-    border-radius: 10px;
-    box-shadow: 3px 8px 15px rgb(255, 255, 255);
-    margin-top: 40%;
-    margin-left: -35%;
-  } 
-  .profile-viewer:hover {
-  box-shadow: 0 12px 20px rgb(255, 230, 8);
-}
-
-  
-  .search-bar {
-    margin-bottom: 15px;
-  }
-
-  
-  .search-input {
-    width: 100%;
-    padding: 3%;
-    font-size: 1rem;
-    border: 1px solid #ccc;
-    border-radius: 5px;
-    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-    transition: box-shadow 0.3s, border-color 0.3s;
-    text-align: center;
-  }
-  
-  .search-input:focus {
-    border-color: #d4af37;
-    box-shadow: 0 6px 10px rgba(0, 0, 0, 0.15);
-  }
-  
-  .profiles {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    min-height: 200px;
-  }
-  
-  .profiles.search-active {
-    border-radius: 10px;
-    padding: 10px;
-    transition: background-color 0.3s, border-color 0.3s;
-  }
-  
-  .profile-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 15px;
-    padding: 15px;
-    border: 2px solid #ccc;
-    border-radius: 10px;
-    background-color: #222222;
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-    transition: transform 0.3s, box-shadow 0.3s;
-    width: 100%;
-    box-shadow: 0 0 10px white;
-  }
-             
-  .profile-photo {
-    width: 70px;
-    height: 70px;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 2px solid #ffffff;
-    cursor: pointer;
-  }
-
-  .profile-info {
-    flex-grow: 1;
-  }
-  .profile-info h3 {
-    margin: 0;
-    font-size: 18px;
-    text-shadow: 1px 1px 2px rgb(0, 0, 0);
-  }
-  
-  .profile-info h3 .highlight-text {
-    background-color: #d4af37;
-    color: white;
-    padding: 0 3px;
-    border-radius: 3px;
-    text-decoration: underline;
-  }
-  
-  .profile-city, .profile-position {
-    font-size: 1.05rem;
-    color: #808080;
-  }
-  
-  .inspect-button {
-    padding: 1% 1%;
-    background-image: url('https://static.vecteezy.com/system/resources/thumbnails/000/549/015/small/vector-apr-2018-19.jpg');
-    color: rgb(0, 0, 0);
-    font-weight: bold;
-    border: none;
-    border-radius: 5px;
-    cursor: pointer;
-    box-shadow: 0 0px 8px rgba(247, 247, 247, 0.932);
-    transition: background-color 0.3s, box-shadow 0.3s;
-    border: 3px solid black;
-    margin-left: -10%;
-  }
-  
-  .inspect-button:hover {
-    background-color: #bfa328;
-    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.2);
-    transform: scale(1.1);
-  }
-  
-  .inspect-button:active {
-    background-color: #9e8f24;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-    
-  }
-  
-  .no-results {
-    text-align: center;
-    color: #666;
-    font-style: italic;
-    margin-top: 20px;
-    font-size: 180%;
-  }
-  
-  /* Estilos del modal */
-  .modal-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.8);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    z-index: 1000;
-  }
-  
-  .modal-content {
-    position: relative;
-  }
-  
-  .modal-image {
-    max-width: 50%;  
-    max-height: 50%;
-    border: 5px solid white;
-    border-radius: 10px;
-  }
-  
-  .modal-overlay:hover {
-    cursor: pointer;
-  }
-
-  
-}
-@media (min-width: 1441px) and (max-width: 1920px) {
-
-  .profile-viewer {
-    width: 200%;
-    max-width: 250%;
-    margin: auto;
-    padding: 5%;
-    font-family: Arial, sans-serif;
-    background-color: #000000;
-    border: 3px solid white;
-    border-radius: 10px;
-    box-shadow: 3px 8px 15px rgb(255, 255, 255);
-    margin-top: 40%;
-    margin-left: -40%;
-  } 
-  .profile-viewer:hover {
-  box-shadow: 0 12px 20px rgb(255, 230, 8);
-}
-
-  
-  .search-bar {
-    margin-bottom: 15px;
-  }
-
-  
-  .search-input {
-    width: 100%;
-    padding: 3%;
-    font-size: 1rem;
-    border: 1px solid #ccc;
-    border-radius: 5px;
-    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-    transition: box-shadow 0.3s, border-color 0.3s;
-    text-align: center;
-  }
-  
-  .search-input:focus {
-    border-color: #d4af37;
-    box-shadow: 0 6px 10px rgba(0, 0, 0, 0.15);
-  }
-  
-  .profiles {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    min-height: 200px;
-  }
-  
-  .profiles.search-active {
-    border-radius: 10px;
-    padding: 10px;
-    transition: background-color 0.3s, border-color 0.3s;
-  }
-  
-  .profile-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 15px;
-    padding: 15px;
-    border: 2px solid #ccc;
-    border-radius: 10px;
-    background-color: #222222;
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-    transition: transform 0.3s, box-shadow 0.3s;
-    width: 100%;
-    box-shadow: 0 0 10px white;
-  }
-             
-  .profile-photo {
-    width: 70px;
-    height: 70px;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 2px solid #ffffff;
-    cursor: pointer;
-  }
-
-  
-  .profile-info {
-    flex-grow: 1;
-  }
-  .profile-info h3 {
-    margin: 0;
-    font-size: 18px;
-    text-shadow: 1px 1px 2px rgb(0, 0, 0);
-  }
-  
-  .profile-info h3 .highlight-text {
-    background-color: #d4af37;
-    color: white;
-    padding: 0 3px;
-    border-radius: 3px;
-    text-decoration: underline;
-  }
-  
-  .profile-city, .profile-position {
-    font-size: 1.05rem;
-    color: #808080;
-  }
-  
-  .inspect-button {
-    padding: 1% 1%;
-    background-image: url('https://static.vecteezy.com/system/resources/thumbnails/000/549/015/small/vector-apr-2018-19.jpg');
-    color: rgb(0, 0, 0);
-    font-weight: bold;
-    border: none;
-    border-radius: 5px;
-    cursor: pointer;
-    box-shadow: 0 0px 8px rgba(247, 247, 247, 0.932);
-    transition: background-color 0.3s, box-shadow 0.3s;
-    border: 3px solid black;
-    margin-left: -10%;
-  }
-  
-  .inspect-button:hover {
-    background-color: #bfa328;
-    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.2);
-    transform: scale(1.1);
-  }
-  
-  .inspect-button:active {
-    background-color: #9e8f24;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-    
-  }
-  
-  .no-results {
-    text-align: center;
-    color: #666;
-    font-style: italic;
-    margin-top: 20px;
-    font-size: 180%;
-  }
-  
-  /* Estilos del modal */
-  .modal-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.8);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    z-index: 1000;
-  }
-  
-  .modal-content {
-    position: relative;
-  }
-  
-  .modal-image {
-    max-width: 35%;  
-    max-height: 50%;
-    border: 5px solid white;
-    border-radius: 10px;
-  }
-  
-  .modal-overlay:hover {
-    cursor: pointer;
-  }
-
-  
-}
-@media (min-width: 1921px) and (max-width: 2560px) {
-
-  .profile-viewer {
-    width: 250%;
-    max-width: 300%;
-    margin: auto;
-    padding: 10%;
-    font-family: Arial, sans-serif;
-    background-color: #000000;
-    border: 3px solid white;
-    border-radius: 10px;
-    box-shadow: 3px 8px 15px rgb(255, 255, 255);
-    margin-top: 40%;
-    margin-left: -60%;
-  } 
-  .profile-viewer:hover {
-  box-shadow: 0 12px 20px rgb(255, 230, 8);
-}
-
-  
-  .search-bar {
-    margin-bottom: 15px;
-  }
-
-  
-  .search-input {
-    width: 100%;
-    padding: 3%;
-    font-size: 2rem;
-    border: 1px solid #ccc;
-    border-radius: 5px;
-    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-    transition: box-shadow 0.3s, border-color 0.3s;
-    text-align: center;
-  }
-  
-  .search-input:focus {
-    border-color: #d4af37;
-    box-shadow: 0 6px 10px rgba(0, 0, 0, 0.15);
-  }
-  
-  .profiles {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    min-height: 200px;
-  }
-  
-  .profiles.search-active {
-    border-radius: 10px;
-    padding: 10px;
-    transition: background-color 0.3s, border-color 0.3s;
-  }
-  
-  .profile-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 15px;
-    padding: 15px;
-    border: 2px solid #ccc;
-    border-radius: 10px;
-    background-color: #222222;
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-    transition: transform 0.3s, box-shadow 0.3s;
-    width: 100%;
-    box-shadow: 0 0 10px white;
-  }
-             
-  .profile-photo {
-    width: 70px;
-    height: 70px;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 2px solid #ffffff;
-    cursor: pointer;
-  }
-  .profile-info {
-    flex-grow: 1;
-  }
-  .profile-info h3 {
-    margin: 0;
-    font-size: 18px;
-    text-shadow: 1px 1px 2px rgb(0, 0, 0);
-  }
-  
-  .profile-info h3 .highlight-text {
-    background-color: #d4af37;
-    color: white;
-    padding: 0 3px;
-    border-radius: 3px;
-    text-decoration: underline;
-  }
-  
-  .profile-city, .profile-position {
-    font-size: 1.05rem;
-    color: #808080;
-  }
-  
-  .inspect-button {
-    padding: 1% 1%;
-    background-image: url('https://static.vecteezy.com/system/resources/thumbnails/000/549/015/small/vector-apr-2018-19.jpg');
-    color: rgb(0, 0, 0);
-    font-weight: bold;
-    border: none;
-    border-radius: 5px;
-    cursor: pointer;
-    box-shadow: 0 0px 8px rgba(247, 247, 247, 0.932);
-    transition: background-color 0.3s, box-shadow 0.3s;
-    border: 3px solid black;
-    margin-left: -10%;
-  }
-  
-  .inspect-button:hover {
-    background-color: #bfa328;
-    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.2);
-    transform: scale(1.1);
-  }
-  
-  .inspect-button:active {
-    background-color: #9e8f24;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-    
-  }
-  
-  .no-results {
-    text-align: center;
-    color: #666;
-    font-style: italic;
-    margin-top: 20px;
-    font-size: 180%;
-  }
-  
-  /* Estilos del modal */
-  .modal-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.8);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    z-index: 1000;
-  }
-  
-  .modal-content {
-    position: relative;
-  }
-  
-  .modal-image {
-    max-width: 25%;  
-    max-height: 20%;
-    border: 5px solid white;
-    border-radius: 10px;
-  }
-  .modal-overlay:hover {
-    cursor: pointer;
-  }
-
-
-  
-}
-@media (min-width: 2561px) and (max-width: 3840px) {
-
-  
-}
-@media (min-width: 3841px) and (max-width: 5120px) {
-
-  
-}
-
-
 </style>

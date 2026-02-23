@@ -1,16 +1,21 @@
 {
   "dependencies": {
+    "@ffmpeg/ffmpeg": "^0.12.15",
+    "@ffmpeg/util": "^0.12.2",
     "axios": "^1.8.4",
     "bootstrap": "^5.3.5",
     "computed": "^0.0.1",
     "leaflet": "^1.9.4",
+    "lodash": "^4.17.21",
     "node-fetch": "^3.3.2",
     "pinia": "^3.0.1",
     "pinia-plugin-persistedstate": "^4.2.0",
     "socket.io-client": "^4.8.1",
-    "sweetalert2": "^11.6.13",
+    "sweetalert2": "^11.19.1",
     "vue-custom-element": "^3.3.0",
-    "vue-router": "^4.5.0"
+    "vue-router": "^4.5.0",
+    "vue-slider-component": "^3.2.24",
+    "vue3-datepicker": "^0.4.0"
   },
   "devDependencies": {
     "sass": "^1.86.3",

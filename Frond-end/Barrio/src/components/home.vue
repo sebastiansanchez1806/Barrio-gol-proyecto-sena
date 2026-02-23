@@ -50,7 +50,6 @@
 
 <script setup>
 import { ref } from 'vue';
-import headerapp from './headerapp.vue'
 import headermobile from './headermobile.vue' 
 import "bootstrap/dist/css/bootstrap.css";
 import "bootstrap/dist/js/bootstrap.js";

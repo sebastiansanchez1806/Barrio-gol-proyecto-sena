@@ -25,8 +25,6 @@
 
 
 </template>
-
-
 <style >
 /* Estilo para los botones */
 #boton {
@@ -357,6 +355,17 @@ const showHeader = computed(() =>
   !route.path.startsWith('/perfiles/') && 
   !route.path.startsWith('/torneo_sala_espera') &&
   !route.path.startsWith('/inspeccion_equipo') &&
+  !route.path.startsWith('/centro_seguridad') &&
+  !route.path.startsWith('/informacion_perfil') &&
+  !route.path.startsWith('/galeria-insepccion/') &&
+  !route.path.startsWith('/result_torneo/') &&
+  !route.path.startsWith('/historial/') &&
+  !route.path.startsWith('/statustorneos/') &&
+  !route.path.startsWith('/videos/') &&
+  !route.path.startsWith('/sala_partidos/') &&
+   !route.path.startsWith('/resultados_partidos/') &&
+    !route.path.startsWith('/partidos_guardado') &&
+     !route.path.startsWith('/configuracion_equipo') &&
   route.path !== '/torneosensorteo'  &&
   route.path !== '/solicitud_teams' 
 

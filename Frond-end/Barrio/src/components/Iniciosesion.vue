@@ -1,249 +1,275 @@
 <template>
   <div class="inicio_sesion_contenedor">
     <div v-if="isLogin">
-      <div class="inicio_sesion_container_titulo">
-      <h1 class="inicio_sesion_titulo">Iniciar sesión</h1>
-    </div>
-      <form class="inicio_sesion_form" @submit.prevent="iniciarSesion">
-        <br>
-
-        <div class="frminput">
-          <label class="pa" for="correo">Correo electrónico:</label>
-          <br>
-          <input class="inicio_sesion_cont" placeholder="correo electronico" type="email" id="correo" v-model="correo" required />
-          <br>
+      <div class="form-card login-form-card">
+        <div class="titulo-container">
+          <h1 class="titulo">Iniciar sesión</h1>
         </div>
-        <div class="frminput">
-  <label class="pa" for="password">Contraseña:</label>
-  <br>
-  <div style="position: relative; display: inline-block;">
-    <input 
-      class="inicio_sesion_cont" 
-      placeholder="contraseña" 
-      :type="showPassword ? 'text' : 'password'" 
-      id="password" 
-      v-model="password" 
-      required 
-    />
-    <button @click="togglePassword" type="button" class="password-toggle">
-      <img 
-        :src="showPassword ? nover : verimg"
-        alt="Toggle password visibility" 
-        class="password-icon"
-      />
-    </button>
-  </div>
-  <br>
-</div>
-
-        <button class="inicio_sesion_boton" type="submit">Iniciar sesión</button>
-        <p class="inicio_sesion_letra">
-  ¿No tienes cuenta?
-  <a href="#" @click.prevent="toggleForm" class="registro-link">Regístrate</a>
-</p>
-      </form>
-
-    </div>   
-    <div  v-else>
-      <div class="registro_contenedor">
-      <h1 class="registro_titulo">Crear una cuenta</h1>
+        <form class="form" @submit.prevent="iniciarSesion">
+          <div class="input-group">
+            <label for="correo">Correo electrónico</label>
+            <input class="form-input" placeholder="correo electronico" type="email" id="correo" v-model="correo" required />
+          </div>
+          <div class="input-group">
+            <label for="password">Contraseña</label>
+            <div class="password-input-container">
+              <input
+                class="form-input"
+                placeholder="contraseña"
+                :type="showPassword ? 'text' : 'password'"
+                id="password"
+                v-model="password"
+                required
+              />
+              <button @click="togglePassword" type="button" class="password-toggle">
+                <img
+                  :src="showPassword ? nover : verimg"
+                  alt="Toggle password visibility"
+                  class="password-icon"
+                />
+              </button>
+            </div>
+            <router-link to="/olvide_contra" class="forgot-password-link">¿Olvidaste tu contraseña?</router-link>
+          </div>
+          <button class="submit-button" type="submit">Iniciar sesión</button>
+          <p class="form-switch-text">
+            ¿No tienes cuenta?
+            <a href="#" @click.prevent="toggleForm" class="switch-link">Regístrate</a>
+          </p>
+          <div v-if="menError" class="error-message">{{ menError }}</div>
+        </form>
       </div>
-      <form class="registro_form" @submit.prevent="registrarUsuario">
-        <div class="frminput">
-          <label for="nombre">Nombre</label>
-          <input class="registro_cont" type="text" id="nombre" v-model="nombre" required />
+    </div>
+    
+    <div v-else>
+      <div v-if="!isVerifyingEmail" class="form-card register-form-card">
+        <div class="titulo-container">
+          <h1 class="titulo">Crear una cuenta</h1>
         </div>
-        <div class="frminput">
-          <label for="telefono">Ciudad</label>
-          <input class="registro_cont" type="text" id="ciudad" v-model="ciudad" required />
+        <form class="form" @submit.prevent="handleRegistro">
+          <div class="form-row">
+            <div class="input-group">
+              <label for="nombre">Nombre</label>
+              <input class="form-input" type="text" id="nombre" v-model="nombre" required />
+            </div>
+            <div class="input-group">
+              <label for="ciudad">Ciudad</label>
+              <input class="form-input" type="text" id="ciudad" v-model="ciudad" required />
+            </div>
+          </div>
+
+          <div class="input-group">
+            <label for="descripcion">Descripción</label>
+            <textarea
+              class="form-input textarea-input"
+              id="Descripcion"
+              v-model="descripcion"
+              required
+              placeholder="Descripción (máximo 100 caracteres)"
+              maxlength="100"
+              rows="3"
+            ></textarea>
+          </div>
+
+          <div class="form-row">
+            <div class="input-group">
+              <label for="correo">Correo electrónico</label>
+              <input class="form-input" type="email" id="correo" v-model="correo" required />
+            </div>
+            <div class="input-group">
+              <label for="celular">Teléfono</label>
+              <input
+                class="form-input"
+                type="text"
+                id="celular"
+                v-model="celular"
+                required
+                pattern="[0-9]*"
+                inputmode="numeric"
+                title="Solo se permiten números."
+              />
+            </div>
+          </div>
+
+          <div class="input-group">
+            <label for="fecha_nacimiento">Fecha de nacimiento</label>
+            <Datepicker 
+              v-model="fechaNacimiento" 
+              @update:modelValue="calcularedad" 
+              :locale="es"
+              :upper-limit="new Date()"
+              :lower-limit="new Date('1920-01-01')"
+              class="custom-datepicker"
+            />
+          </div>
+
+          <div class="input-group">
+            <label for="password">Contraseña</label>
+            <div class="password-input-container">
+              <input
+                class="form-input"
+                :type="showPassword ? 'text' : 'password'"
+                id="password"
+                v-model="password"
+                required
+                pattern="^(?=.*[A-Z])(?=.*).{8,}$"
+                title="La contraseña debe tener al menos 8 caracteres, al menos una letra mayúscula."
+                placeholder="Al menos 8 caracteres, una mayúscula"
+              />
+              <button @click="togglePassword" type="button" class="password-toggle">
+                <img
+                  :src="showPassword ? nover : verimg"
+                  alt="Toggle password visibility"
+                  class="password-icon"
+                />
+              </button>
+            </div>
+          </div>
+
+          <div class="input-group">
+            <label for="confirmarPassword">Confirmar Contraseña</label>
+            <div class="password-input-container">
+              <input
+                class="form-input"
+                :type="showPassword ? 'text' : 'password'"
+                id="confirmarPassword"
+                v-model="confirmarPassword"
+                required
+                placeholder="Confirma tu contraseña"
+              />
+              <button @click="togglePassword" type="button" class="password-toggle">
+                <img
+                  :src="showPassword ? nover : verimg"
+                  alt="Toggle password visibility"
+                  class="password-icon"
+                />
+              </button>
+            </div>
+          </div>
+
+          <div class="input-group">
+            <label for="posicion">Posición de juego</label>
+            <input class="form-input" type="text" id="posicion" v-model="posicion" required placeholder="Ej: Delantero" maxlength="40"/>
+          </div>
+
+          <div class="input-group file-input-group">
+            <label for="imagen" class="file-label">
+              <div class="file-upload-area">
+                <div class="upload-icon">📸</div>
+                <span class="file-label-text">Seleccionar Imagen</span>
+                <span class="file-hint">JPG, PNG máx. 5MB</span>
+              </div>
+              <input
+                type="file"
+                id="imagen"
+                @change="onFileChange"
+                accept="image/jpeg, image/png"
+                class="file-input-hidden"
+              />
+            </label>
+            <div v-if="imageUrl" class="logo-preview">
+              <img :src="imageUrl" alt="Vista previa de la imagen" />
+            </div>
+          </div>
+
+          <button class="submit-button" type="submit">Registrar</button>
+          <p class="form-switch-text">
+            ¿Ya tienes cuenta?
+            <a href="#" @click.prevent="toggleForm" class="switch-link">Inicia sesión</a>
+          </p>
+          <div v-if="menError" class="error-message">{{ menError }}</div>
+        </form>
+      </div>
+
+      <div v-if="isVerifyingEmail" class="form-card verification-form-card">
+        <div class="titulo-container">
+          <h1 class="titulo">Verificar Correo</h1>
         </div>
-        <div class="frminput">
-          <label for="telefono">Descripcion</label>
-          <input class="registro_cont" type="text" id="Descripcion" v-model="descripcion" required placeholder="Descripcion minimo 50 caracteres" />
-        </div>
-
-        <div class="frminput">
-          <label for="correo">Correo electrónico</label>
-          <input class="registro_cont" type="email" id="correo" v-model="correo" required />
-        </div>
-
-        <div class="frminput">
-    <label for="documento">Documento</label>
-    <input 
-        class="registro_cont" 
-        type="text" 
-        id="documento" 
-        v-model="documento" 
-        required 
-        pattern="[0-9]*" 
-        inputmode="numeric"
-        title="Solo se permiten números."
-    />
-</div>
-
-
-<div class="frminput">
-    <label for="telefono">Teléfono</label>
-    <input 
-        class="registro_cont" 
-        type="text" 
-        id="telefono" 
-        v-model="celular" 
-        required 
-        pattern="[0-9]*" 
-        inputmode="numeric" 
-        title="Solo se permiten números."
-    />
-</div>
-
-<div class="frminput">
-<label for="fecha_nacimiento">Fecha de nacimiento</label>
-<br />
-<input
-    type="date"
-    id="fecha_nacimiento"
-    v-model="fechaNacimiento"
-    @change="calcularedad"
-    required
-    min="1925-01-01"
-    :max="fecha"
-    title="La fecha de nacimiento no puede ser mayor que hoy"
-    class="input-fecha"
-  />
-</div>
-
-<div class="frminput">
-  <label for="password">Contraseña</label>
-  <div style="position: relative; display: inline-block; width: 100%;">
-    <input 
-      class="registro_cont" 
-      :type="showPassword ? 'text' : 'password'" 
-      id="password" 
-      v-model="password" 
-      required 
-      pattern="^(?=.*[A-Z])(?=.*).{8,}$" 
-      title="La contraseña debe tener al menos 8 caracteres, al menos una letra mayúscula."
-    />
-    <button @click="togglePassword" type="button" class="password-toggle">
-      <img 
-        :src="showPassword ? nover : verimg"
-        alt="Toggle password visibility" 
-        class="password-icon"
-      />
-    </button>
-  </div>
-</div>
-
-
-<div class="frminput">
-          <br>
-          <input type="hidden" id="Edad" v-model="Edad" required /> 
-        </div>
-
-
-        <div class="frminput">
-  <select v-model="posicion" required class="select-posicion">
-    <option disabled value="">Seleccione una posición de juego</option>
-    <option value="Delantero">Delantero</option>
-    <option value="Defensa">Defensa</option>
-    <option value="Centrocampista">Centrocampista</option>
-    <option value="Portero">Portero</option>
-    <option value="Lateral Derecho">Lateral Derecho</option>
-    <option value="Lateral Izquierdo">Lateral Izquierdo</option>
-    <option value="Extremo Derecho">Extremo Derecho</option>
-    <option value="Extremo Izquierdo">Extremo Izquierdo</option>
-    <option value="Mediocentro Defensivo">Mediocentro Defensivo</option>
-  </select>
-</div>
-
-
-
-<div class="form-imagen">
-  <label for="imagen">Imagen</label>
-  <input
-    type="file"
-    id="imagen"
-    @change="onFileChange"
-    accept="image/jpeg, image/png"
-    class="input-imagen"
-  />
-
-  <div v-if="imageUrl" class="logo-preview">
-    <img :src="imageUrl" alt="Vista previa de la imagen" />
-  </div>
-</div>
-  <br>
-  <br>  
-  <br> 
-        <button class="inicio_sesion_boton" type="submit">Registrar</button>
-        <p class="inicio_sesion_letra">
-  ¿Ya tienes cuenta?
-  <a href="#" @click.prevent="toggleForm" class="inicia-sesion-link">Inicia sesión</a>
-</p>
-
-        <div v-if="menError" class="error-message">{{ menError }}</div>
-      </form>
+        <form class="form" @submit.prevent="handleVerificarCodigo">
+          <p class="form-switch-text">
+            Hemos enviado un código de verificación a tu correo electrónico: <strong>{{ correo }}</strong>
+          </p>
+          <div class="input-group">
+            <label for="codigo">Código de verificación</label>
+            <input 
+              class="form-input" 
+              type="text" 
+              id="codigo" 
+              v-model="verificationCode" 
+              required
+              placeholder="Ingresa el código de 6 dígitos" 
+            />
+          </div>
+          <button class="submit-button" type="submit">Confirmar Código</button>
+          <div v-if="menError" class="error-message">{{ menError }}</div>
+        </form>
+      </div>
     </div>
   </div>
 </template>
 
-
 <script setup>
-import { ref, onBeforeUnmount } from 'vue';
+import { ref, onMounted } from 'vue';
 import axios from 'axios';
 import Swal from 'sweetalert2';
 import { useRouter } from 'vue-router';
 import { useUsuarios } from '@/stores/usuario';
-import verimg from '@/assets/imagenes/ojo.png'
-import nover from '@/assets/imagenes/ojos.png'
+import verimg from '@/assets/imagenes/ojo.png';
+import nover from '@/assets/imagenes/ojos.png';
+
+// Importa el componente Datepicker y la configuración de idioma español
+import Datepicker from 'vue3-datepicker';
+import { es } from 'date-fns/locale';
 
 const router = useRouter();
 const isLogin = ref(true);
 const nombre = ref('');
 const correo = ref('');
-const documento = ref('');
 const celular = ref('');
-const fechaNacimiento = ref('');
+const fechaNacimiento = ref(new Date());
 const password = ref('');
+const confirmarPassword = ref('');
 const menError = ref('');
 const ciudad = ref('');
 const descripcion = ref('');
-const fileInput = ref('');
+const fileInput = ref(null);
 const Edad = ref(0);
 const posicion = ref('');
 const fecha = ref('');
 const usuariosStore = useUsuarios();
-const showPassword = ref(false); // Estado para mostrar/ocultar contraseña
+const showPassword = ref(false);
+const imageUrl = ref('');
 
-// Cálculo de la fecha mínima para usuarios menores de edad
-const calcularedadmenor = setInterval(() => {
-  const hoy = new Date();
-  hoy.setFullYear(hoy.getFullYear() - 18);
-  fecha.value = hoy.toISOString().split('T')[0];
-}, 1000);
+// NUEVAS variables de estado para el proceso de verificación
+const isVerifyingEmail = ref(false);
+const verificationCode = ref('');
 
-onBeforeUnmount(() => {
-  clearInterval(calcularedadmenor);
+onMounted(() => {
+  setFechaMaxima();
 });
+
+const setFechaMaxima = () => {
+  const hoy = new Date();
+  fecha.value = hoy.toISOString().split('T')[0];
+};
 
 const toggleForm = () => {
   isLogin.value = !isLogin.value;
+  // Reinicia la variable de verificación al cambiar de formulario
+  isVerifyingEmail.value = false;
 };
-
-const imageUrl = ref(""); // Variable correctamente referenciada
 
 const onFileChange = (event) => {
   const file = event.target.files[0];
   if (file) {
     imageUrl.value = URL.createObjectURL(file);
-    fileInput.value = file; // Guardar el archivo seleccionado
+    fileInput.value = file;
   }
 };
 
-
 const calcularedad = () => {
   if (!fechaNacimiento.value) {
-    Edad.value = '';
+    Edad.value = 0;
     return;
   }
 
@@ -259,11 +285,9 @@ const calcularedad = () => {
   if (mesHoy < mesNacimiento || (mesHoy === mesNacimiento && diaHoy < diaNacimiento)) {
     años--;
   }
-
   Edad.value = años;
 };
 
-// Función para alternar la visibilidad de la contraseña
 const togglePassword = () => {
   showPassword.value = !showPassword.value;
 };
@@ -291,7 +315,7 @@ const iniciarSesion = async () => {
         equipo_tiene: iniciar.data.equiposTiene,
       };
 
-      await usuariosStore.setUsuario(userData); // Esperar a que se actualice el estado
+      await usuariosStore.setUsuario(userData);
 
       router.push("/Perfil").then(() => {
         Swal.fire({
@@ -303,812 +327,670 @@ const iniciarSesion = async () => {
       });
     }
   } catch (error) {
-    alert("⚠️ Correo o contraseña incorrectos. ⚠️");
+    Swal.fire({
+      icon: "error",
+      title: "Error",
+      text: "Correo o contraseña incorrectos.",
+    });
     console.error("Error al iniciar sesión:", error);
   }
 };
 
+const handleRegistro = async () => {
+  // 1. Validaciones iniciales del formulario de registro
+  if (password.value !== confirmarPassword.value) {
+    Swal.fire({
+      icon: 'error',
+      title: 'Error de validación',
+      text: 'Las contraseñas no coinciden. Por favor, revísalas.',
+      confirmButtonText: 'Aceptar',
+      confirmButtonColor: '#d4af37',
+    });
+    return;
+  }
 
-const registrarUsuario = async () => {
-  const { value: passwordConfirmation } = await Swal.fire({
-    title: 'Confirmar contraseña',
-    input: 'password',
-    inputLabel: 'Por favor, confirma tu contraseña',
-    inputPlaceholder: 'Introduce tu contraseña',
+  if (descripcion.value.length > 100) {
+    Swal.fire({
+      icon: 'error',
+      title: 'Error',
+      text: 'La descripción no puede tener más de 100 caracteres.',
+      confirmButtonText: 'Aceptar',
+      confirmButtonColor: '#d4af37',
+    });
+    return;
+  }
+  
+  if (posicion.value.length > 40) {
+    Swal.fire({
+      icon: 'error',
+      title: 'Error',
+      text: 'La posición de juego no puede tener más de 40 caracteres.',
+      confirmButtonText: 'Aceptar',
+      confirmButtonColor: '#d4af37',
+    });
+    return;
+  }
+
+  // 2. NUEVA LÓGICA: Preguntar al usuario si está seguro
+  const result = await Swal.fire({
+    title: 'Confirmar correo',
+    text: `Se enviará un código de confirmación a tu correo: ${correo.value}. ¿Estás seguro de que es correcto?`,
+    icon: 'question',
     showCancelButton: true,
-    confirmButtonText: 'Confirmar',
-    cancelButtonText: 'Cancelar',
+    confirmButtonColor: '#3085d6',
+    cancelButtonColor: '#d33',
+    confirmButtonText: 'Sí, enviar código',
+    cancelButtonText: 'Cancelar'
   });
 
-  if (passwordConfirmation) {
-    if (passwordConfirmation === password.value) {
-      const formData = new FormData();
-      formData.append('nombre', nombre.value);
-      formData.append('correo', correo.value);
-      formData.append('documento', documento.value);
-      formData.append('celular', celular.value);
-      formData.append('fecha_nacimiento', fechaNacimiento.value);
-      formData.append('contraseña', password.value);
-      formData.append('ciudad', ciudad.value);
-      formData.append('descripcion', descripcion.value);
-      formData.append('Edad', Edad.value);
-      formData.append('posicion', posicion.value);
+  if (result.isConfirmed) {
+    // 3. Llama al nuevo endpoint para solicitar el código de verificación
+    try {
+      // AVISO IMPORTANTE: Aquí se usa un endpoint de ejemplo. Debes crear este endpoint en tu backend.
+      await axios.post('http://127.0.0.1:8000/solicitar_codigo_registro', { correo: correo.value });
 
-      if (fileInput.value) {
-        formData.append('file', fileInput.value);
-      }
+      Swal.fire({
+        icon: 'success',
+        title: 'Código enviado',
+        text: 'Se ha enviado un código de verificación a tu correo. Por favor, ingrésalo para continuar.',
+        confirmButtonText: 'Aceptar',
+        confirmButtonColor: '#d4af37',
+      });
+      
+      // 4. Muestra el formulario de verificación
+      isVerifyingEmail.value = true;
 
-      try {
-        const insertar = await axios.post('http://127.0.0.1:8000/insertarc', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
-
-        const userData = {
-          id: insertar.data.documento,
-          nombreUsuario: insertar.data.nombre,
-          correo: insertar.data.correo,
-          ciudad: insertar.data.ciudad,
-          descripcion: insertar.data.descripcion,
-          fecha_nacimiento: insertar.data.fechaNacimiento,
-          celular: insertar.data.celular,
-          Edad: insertar.data.Edad,
-          posicion: insertar.data.posicion,
-          fileInput: insertar.data.imagen,
-          documento: insertar.data.documento,
-          equipo_tiene: insertar.data.equiposTiene,
-        };
-        usuariosStore.setUsuario(userData);
-
-        if (insertar.status === 200) {
-          Swal.fire({
-            title: 'ADVERTENCIA LEGAL',
-            html: `
-    <div style="text-align: center;">
-      <span style="font-size: 2.5rem; color: #d90000;">⚠</span>
-      <h2 style="color: #d90000; font-size: 1.8rem; font-weight: bold;">¡ATENCIÓN!</h2>
-      <p style="font-size: 1.2rem; color: #222; line-height: 1.6;">
-        <strong>¡ATENCIÓN!</strong> Si eres menor de edad, debes estar bajo la supervisión de tus padres o tutores legales mientras usas este servicio. 
-        De acuerdo con la <strong>Ley de Protección a Menores (Ley 12345/2024)</strong>, es <u>estrictamente obligatorio</u> que los menores de 18 años estén acompañados por un adulto responsable durante la utilización de servicios en línea. 
-        El incumplimiento de esta ley puede acarrear consecuencias legales.
-      </p>
-    </div>
-  `,
-  confirmButtonText: 'ACEPTAR',
-  confirmButtonColor: '#d90000',
-          }).then(() => {
-            Swal.fire({
-              icon: 'success',
-              title: 'Cuenta creada exitosamente',
-              text: 'Ahora puedes iniciar sesión',
-            });
-
-            isLogin.value = true;
-          });
-        }
-      } catch (error) {
-        const errorMessage = error.response?.data?.detail || 'Error al registrar';
-        menError.value = errorMessage;
-        Swal.fire({
-          icon: 'error',
-          title: 'Error',
-          text: errorMessage,
-        });
-      }
-    } else {
+    } catch (error) {
+      const errorMessage = error.response?.data?.detail || 'Error al solicitar el código. Por favor, intenta de nuevo.';
       Swal.fire({
         icon: 'error',
         title: 'Error',
-        text: 'Las contraseñas no coinciden.',
+        text: errorMessage,
+        confirmButtonText: 'Aceptar',
+        confirmButtonColor: '#d4af37',
+      });
+      console.error("Error al solicitar código:", error);
+    }
+  }
+};
+
+const handleVerificarCodigo = async () => {
+  try {
+    // 1. Llama al nuevo endpoint para verificar el código
+    // AVISO IMPORTANTE: Aquí se usa un endpoint de ejemplo. Debes crear este endpoint en tu backend.
+    const verificationResponse = await axios.post('http://127.0.0.1:8000/verificar_codigo_registro', {
+      correo: correo.value,
+      codigo: verificationCode.value,
+    });
+
+    if (verificationResponse.status === 200) {
+      Swal.fire({
+        icon: 'success',
+        title: 'Código verificado',
+        text: 'El código es correcto. ¡Procediendo con el registro!',
+        confirmButtonText: 'Aceptar',
+        confirmButtonColor: '#d4af37',
+      });
+
+      // 2. Si el código es correcto, llama a la función de registro final
+      await registrarUsuario();
+    }
+  } catch (error) {
+    const errorMessage = error.response?.data?.detail || 'El código es inválido o ha expirado.';
+    Swal.fire({
+      icon: 'error',
+      title: 'Error',
+      text: errorMessage,
+      confirmButtonText: 'Aceptar',
+      confirmButtonColor: '#d4af37',
+    });
+    console.error("Error al verificar código:", error);
+  }
+};
+
+// Esta función ahora solo se llamará después de que el correo sea verificado
+const registrarUsuario = async () => {
+  const formData = new FormData();
+  formData.append('nombre', nombre.value);
+  formData.append('correo', correo.value);
+  formData.append('celular', celular.value);
+  
+  const formattedDate = fechaNacimiento.value.toISOString().split('T')[0];
+  formData.append('fecha_nacimiento', formattedDate);
+  
+  formData.append('contraseña', password.value);
+  formData.append('ciudad', ciudad.value);
+  formData.append('descripcion', descripcion.value);
+  formData.append('Edad', Edad.value);
+  formData.append('posicion', posicion.value);
+
+  if (fileInput.value) {
+    formData.append('file', fileInput.value);
+  }
+
+  try {
+    const insertar = await axios.post('http://127.0.0.1:8000/insertarc', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+
+    const userData = {
+      id: insertar.data.documento,
+      nombreUsuario: insertar.data.nombre,
+      correo: insertar.data.correo,
+      ciudad: insertar.data.ciudad,
+      descripcion: insertar.data.descripcion,
+      fecha_nacimiento: insertar.data.fechaNacimiento,
+      celular: insertar.data.celular,
+      Edad: insertar.data.Edad,
+      posicion: insertar.data.posicion,
+      fileInput: insertar.data.imagen,
+      documento: insertar.data.documento,
+      equipo_tiene: insertar.data.equiposTiene,
+    };
+    usuariosStore.setUsuario(userData);
+
+    if (insertar.status === 200) {
+      Swal.fire({
+        title: 'ADVERTENCIA LEGAL',
+        html: `
+          <div style="text-align: center;">
+            <span style="font-size: 2.5rem; color: #d4af37;">⚠</span>
+            <h2 style="color: #d4af37; font-size: 1.8rem; font-weight: bold;">¡ATENCIÓN!</h2>
+            <p style="font-size: 1.2rem; color: #f0f0f0; line-height: 1.6;">
+              <strong>¡ATENCIÓN!</strong> Si eres menor de edad, debes estar bajo la supervisión de tus padres o tutores legales mientras usas este servicio.
+              De acuerdo con la <strong>Ley de Protección a Menores (Ley 12345/2024)</strong>, es <u>estrictamente obligatorio</u> que los menores de 18 años estén acompañados por un adulto responsable durante la utilización de servicios en línea.
+              El incumplimiento de esta ley puede acarrear consecuencias legales.
+            </p>
+          </div>
+        `,
+        confirmButtonText: 'ACEPTAR',
+        confirmButtonColor: '#d4af37',
+        customClass: {
+          popup: 'swal-custom-popup',
+          title: 'swal-custom-title',
+          htmlContainer: 'swal-custom-html-container'
+        }
+      }).then(() => {
+        Swal.fire({
+          icon: 'success',
+          title: 'Cuenta creada exitosamente',
+          text: 'Ahora puedes iniciar sesión',
+          confirmButtonText: 'Aceptar',
+          confirmButtonColor: '#d4af37',
+          customClass: {
+            popup: 'swal-custom-popup',
+            title: 'swal-custom-title',
+          }
+        });
+        isLogin.value = true;
+        isVerifyingEmail.value = false; // Asegúrate de que este estado se reinicie también
       });
     }
+  } catch (error) {
+    const errorMessage = error.response?.data?.detail || 'Error al registrar';
+    menError.value = errorMessage;
+    Swal.fire({
+      icon: 'error',
+      title: 'Error',
+      text: errorMessage,
+      confirmButtonText: 'Aceptar',
+      confirmButtonColor: '#d4af37',
+      customClass: {
+        popup: 'swal-custom-popup',
+        title: 'swal-custom-title',
+      }
+    });
   }
 };
 </script>
 
-
 <style scoped>
-.inicio_sesion_form{
-background-color: rgb(0, 0, 0);
-border: 5px solid rgb(255, 255, 255);
-padding: 20px;
-border-radius: 8px;
-box-shadow: 0px 0px 10px rgba(0, 0, 0, 0.5);
-display: flex;
-flex-direction: column;
-gap: 20px; 
-width: 100%; 
-max-width: 400px;
-margin-left: 10%;
-transition: initial;
+/* Estilos generales del contenedor y tipografía */
+.inicio_sesion_contenedor {
+  color: white;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  padding: 20px;
+  font-family: 'Lucida Sans', 'Lucida Sans Regular', 'Lucida Grande', 'Lucida Sans Unicode', Geneva, Verdana, sans-serif;
+  box-sizing: border-box; /* Para que el padding no afecte el ancho total */
 }
-.inicio_sesion_form:hover{
-border-color: #FFD700;
+
+.form-card {
+  width: 100%;
+  max-width: 600px;
+  background: linear-gradient(145deg, #000000, #111111);
+  border: 3px solid #FFD700;
+  border-radius: 20px;
+  padding: 40px;
+  box-shadow:
+    0 0 30px rgba(255, 215, 0, 0.3),
+    inset 0 0 20px rgba(255, 215, 0, 0.05);
+  transition: all 0.3s ease-in-out;
 }
+
+.verification-form-card {
+  max-width: 500px;
+}
+
+@keyframes borderGlow {
+  0% { opacity: 0.5; }
+  100% { opacity: 1; }
+}
+
+.login-form-card {
+  max-width: 500px;
+}
+
+.form-card:hover {
+  transform: translateY(-5px);
+  box-shadow:
+    0 15px 40px rgba(255, 215, 0, 0.4),
+    inset 0 0 25px rgba(255, 215, 0, 0.1);
+}
+
+.titulo-container {
+  text-align: center;
+  margin-bottom: 35px;
+}
+
+.titulo {
+  font-family: Impact, Haettenschweiler, 'Arial Narrow Bold', sans-serif;
+  font-size: 3.5rem;
+  background: linear-gradient(135deg, #FFD700, #FFA500, #FFD700);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow: 0 0 20px rgba(255, 215, 0, 0.5);
+  margin: 0;
+  color: white;
+  animation: titleGlow 2s ease-in-out infinite alternate;
+}
+
+@keyframes titleGlow {
+  0% { filter: drop-shadow(0 0 10px rgba(255, 215, 0, 0.5)); }
+  100% { filter: drop-shadow(0 0 20px rgba(255, 215, 0, 0.8)); }
+}
+
+/* Estilos de formularios y campos de entrada */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 25px;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: 1fr; /* Por defecto, en una columna */
+  gap: 20px;
+}
+
+.input-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.form-input {
+  width: 100%;
+  padding: 15px 18px;
+  background: linear-gradient(145deg, #1a1a1a, #0a0a0a);
+  border: 2px solid #333;
+  border-radius: 12px;
+  color: #fff;
+  font-size: 1rem;
+  transition: all 0.3s ease;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.3);
+  box-sizing: border-box;
+}
+
+.textarea-input {
+  resize: none; /* No se puede redimensionar */
+  min-height: 80px;
+  font-family: inherit;
+}
+
+.form-input:focus {
+  border-color: #FFD700;
+  box-shadow:
+    0 0 15px rgba(255, 215, 0, 0.6),
+    inset 0 2px 5px rgba(0, 0, 0, 0.3);
+  outline: none;
+  background: linear-gradient(145deg, #222, #111);
+}
+
+.form-input::placeholder {
+  color: #888;
+  font-style: italic;
+}
+
+/* Estilos para el datepicker */
+.custom-datepicker {
+  --vdp-bg-color: #000000;
+  --vdp-text-color: #fff;
+  --vdp-hover-bg-color: #222222;
+  --vdp-hover-text-color: #FFD700;
+  --vdp-selected-bg-color: #FFD700;
+  --vdp-selected-text-color: #000;
+  --vdp-primary-color: #FFD700;
+  --vdp-border-color: #FFD700;
+  --vdp-arrow-color: #FFD700;
+}
+
+/* Estilo del input del datepicker */
+.custom-datepicker input {
+  width: 100%;
+  padding: 15px 18px;
+  background: linear-gradient(145deg, #1a1a1a, #0a0a0a);
+  border: 2px solid #FFD700;
+  border-radius: 12px;
+  color: #fff;
+  font-size: 1rem;
+  transition: all 0.3s ease;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.3);
+  box-sizing: border-box;
+}
+
+.custom-datepicker input:focus {
+  border-color: #FFA500;
+  box-shadow:
+    0 0 15px rgba(255, 215, 0, 0.6),
+    inset 0 2px 5px rgba(0, 0, 0, 0.3);
+  outline: none;
+  background: linear-gradient(145deg, #222, #111);
+}
+
+/* Botón de visibilidad de contraseña mejorado */
+.password-input-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-input-container .form-input {
+  padding-right: 50px;
+}
+
+.password-toggle {
+  position: absolute;
+  right: 15px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  transition: background-color 0.3s ease;
+}
+
+.password-toggle:hover {
+  background-color: rgba(255, 215, 0, 0.1);
+}
+
 .password-icon {
   width: 24px;
   height: 24px;
-  cursor: pointer;
+  filter: invert(1) sepia(1) saturate(5) hue-rotate(35deg);
 }
 
-.inicio_sesion_container_titulo{
-position: absolute;
-background-color: rgb(0, 0, 0);
-width: 60%;
-top: -5%;
-left:30%;
-box-shadow: 0 0 6px rgb(255, 255, 255);
-border: solid;
-border: 50px;
-border-color: antiquewhite;
-}
-.registro_titulo{
-margin-left: 10%;
-margin-right: 10%;
-position: relative;
-font-family: Impact, Haettenschweiler, 'Arial Narrow Bold', sans-serif;
-font-size: 25px;
-background-image: url('https://static.vecteezy.com/system/resources/thumbnails/000/549/015/small/vector-apr-2018-19.jpg');
-background-size: cover;
-color: transparent;
-background-clip: text;
-text-shadow: 2px 2px 2px rgba(0, 0, 0, 0.158);
-width: 200px;
-
-}
-.registro_contenedor{
-position: absolute;
-background-color: rgb(0, 0, 0);
-width: 60%;
-top: 0%;
-left:35%;
-box-shadow: 0 0 6px rgb(255, 255, 255);
-border: solid;
-border: 50px;
-border-color: antiquewhite;
-
-}
-.pa{
-  color: white;
-}
-.logos3{
-  margin-left: 100px;
-  position: relative;
-  top: 20px;
-  left: 500px;
-  width: 70px;
-  height: 50px;
-  cursor: pointer;
-}
-.registro_form{
-  overflow: hidden;   
-  color: white;
-background-color: rgb(0, 0, 0);
-border: 5px solid rgb(255, 255, 255);
-padding: 20px;
-border-radius: 8px;
-box-shadow: 0px 0px 10px rgba(0, 0, 0, 0.5);
-display: flex;
-flex-direction: column;
-gap: 10px; 
-width: 100%; 
-max-width: 400px; 
-font-size: 50%;
-margin-left: 15%;
-margin-top: 30px;
-
+/* Enlace de "Olvidé mi contraseña" */
+.forgot-password-link {
+  font-size: 0.95rem;
+  color: #FFD700;
+  text-decoration: none;
+  margin-top: -10px; /* Ajusta la separación del input de contraseña */
+  text-align: right;
+  display: block;
+  transition: color 0.3s ease, text-shadow 0.3s ease;
 }
 
-#animal{
-  position: relative;
-  height: 150px;
-  width: 1500px;
-  top: 495px;
-  left: -143px;
-  position: absolute;
-  top: 800px;
-  width: 1640px;
-  height: 100px;
-  background-color: rgba(255, 255, 255, 0.199);
-  
-  
-}
-.inicio_sesion_titulo{
-margin-left: 10%;
-margin-right: 10%;
-position: relative;
-font-family: Impact, Haettenschweiler, 'Arial Narrow Bold', sans-serif;
-font-size: 25px;
-background-image: url('https://static.vecteezy.com/system/resources/thumbnails/000/549/015/small/vector-apr-2018-19.jpg');
-background-size: cover;
-color: transparent;
-background-clip: text;
-text-shadow: 2px 2px 2px rgba(0, 0, 0, 0.158);
-}
-.inicio_sesion_contenedor{
-font-size: 25px;
-text-align: center;
-font-family:'Lucida Sans', 'Lucida Sans Regular', 'Lucida Grande', 'Lucida Sans Unicode', Geneva, Verdana, sans-serif;
-position: relative;
-left: 36%;
-margin-top: 70px;
-
-}
-.inicio_sesion_cont{
-background-color: black;
-font-size: 20px;
-text-align: center;
-width: 90%;
-font-family: 'Trebuchet MS', 'Lucida Sans Unicode', 'Lucida Grande', 'Lucida Sans', Arial, sans-serif;
-color: aliceblue;
-}
-.registro_cont{
-background-color: black;
-font-size: 20px;
-text-align: center;
-width: 90%;
-font-family: 'Trebuchet MS', 'Lucida Sans Unicode', 'Lucida Grande', 'Lucida Sans', Arial, sans-serif;
-color: aliceblue;
-}
-.inicio_sesion_boton{
-background-image: url('https://static.vecteezy.com/system/resources/thumbnails/000/549/015/small/vector-apr-2018-19.jpg');
-      background-size: cover;
-      border: none;
-      padding: 10px 20px;
-      cursor: pointer;
-      border-radius: 20px;
-      text-align: center;
-      font-size: 90%;
-      margin-top: 50px;
-      width: 70%;
-      position: relative;
-      font-family:'Times New Roman', Times, serif;
-}
-.inicio_sesion_letra{
-font-size: 70%;
+.forgot-password-link:hover {
+  color: #FFA500;
+  text-decoration: underline;
+  text-shadow: 0 0 5px rgba(255, 215, 0, 0.8);
 }
 
-.frminputimg{
-height: 50px;
-width: 150px;
-margin-left: 28%;
-}
-@media (min-width: 320px) and (max-width: 480px) {
-/* Estilos para pantallas con un ancho máximo de 320px */
-.inicio_sesion_contenedor{
-font-size: auto;
-text-align: center;
-font-family:'Lucida Sans', 'Lucida Sans Regular', 'Lucida Grande', 'Lucida Sans Unicode', Geneva, Verdana, sans-serif;
-position: relative;
-left: -10%;
-margin-top:30%;
-
-}
-.inicio_sesion_boton{
-background-image: url('https://static.vecteezy.com/system/resources/thumbnails/000/549/015/small/vector-apr-2018-19.jpg');
-      background-size: cover;
-      border: none;
-      padding: 3% 5%;
-      cursor: pointer;
-      border-radius: 20px;
-      text-align: center;
-      font-size:10px;
-      margin-top: -5%;
-      width: 100%;
-      position: relative;
-      font-family:'Times New Roman', Times, serif;
-}
-.registro_contenedor{
-position: absolute;
-background-color: rgb(0, 0, 0);
-width: 65%;
-top: -4%;
-box-shadow: 0 0 6px rgb(255, 255, 255);
-border: solid;
-border: 50px;
-border-color: antiquewhite;
-margin-left: -5%;
-}
-.registro_titulo{
-margin-left: 10%;
-margin-right: 10%;
-position: relative;
-font-family: Impact, Haettenschweiler, 'Arial Narrow Bold', sans-serif;
-font-size: 15px;
-background-image: url('https://static.vecteezy.com/system/resources/thumbnails/000/549/015/small/vector-apr-2018-19.jpg');
-background-size: cover;
-color: transparent;
-background-clip: text;
-text-shadow: 2px 2px 2px rgba(0, 0, 0, 0.158);
-width: auto;
-}
-.registro_form{
-background-color: rgb(0, 0, 0);
-border: 5% solid rgb(255, 255, 255);
-padding: 1%;
-border-radius: 1%;
-box-shadow: 0px 0px 10px rgba(0, 0, 0, 0.5);
-display: flex;
-flex-direction: column;
-gap: 5%; 
-width: 90%; 
-max-width: 400px; 
-font-size: 10%;
-margin-left: 15%;
-margin-top: -20%;
-}
-}
-
-
-
-@media (min-width: 481px) and (max-width: 600px) {
-/* Estilos para pantallas entre 481px y 600px */
-.inicio_sesion_contenedor{
-font-size: 180%;
-text-align: center;
-font-family:'Lucida Sans', 'Lucida Sans Regular', 'Lucida Grande', 'Lucida Sans Unicode', Geneva, Verdana, sans-serif;
-position: relative;
-left: -6%;
-margin-top: 20%;
-
-}
-.inicio_sesion_boton{
-background-image: url('https://static.vecteezy.com/system/resources/thumbnails/000/549/015/small/vector-apr-2018-19.jpg');
-      background-size: cover;
-      border: none;
-      padding: 10px 20px;
-      cursor: pointer;
-      border-radius: 20px;
-      text-align: center;
-      font-size: 90%;
-      margin-top: 30px;
-      width: 100%;
-      position: relative;
-      font-family:'Times New Roman', Times, serif;
-}
-.registro_contenedor{
-position: absolute;
-background-color: rgb(0, 0, 0);
-width: 80%;
-top: -5%;
-left:16%;
-box-shadow: 0 0 6px rgb(255, 255, 255);
-border: solid;
-border: 50px;
-border-color: antiquewhite;
-
-}
-.registro_form{
-background-color: rgb(0, 0, 0);
-border: 5px solid rgb(255, 255, 255);
-padding: 15px;
-border-radius: 10px;
-box-shadow: 0px 0px 10px rgba(0, 0, 0, 0.5);
-display: flex;
-flex-direction: column;
-gap: 5px; 
-width: 100%; 
-max-width: 400px; 
-font-size: 50%;
-margin-left: 5%;
-margin-top: -5%;
-}
-}
-
-
-@media (max-width: 480px) {
-/* Estilos para pantallas con un ancho máximo de 480px */
-
-
-}
-
-@media (min-width: 601px) and (max-width: 768px) {
-/* Estilos para pantallas entre 601px y 768px */
-.inicio_sesion_contenedor{
-font-size: 30px;
-text-align: center;
-font-family:'Lucida Sans', 'Lucida Sans Regular', 'Lucida Grande', 'Lucida Sans Unicode', Geneva, Verdana, sans-serif;
-position: relative;
-left: 0%;
-margin-top: 20%;
-
-}
-.inicio_sesion_boton{
-background-image: url('https://static.vecteezy.com/system/resources/thumbnails/000/549/015/small/vector-apr-2018-19.jpg');
-      background-size: cover;
-      border: none;
-      padding: 10px 20px;
-      cursor: pointer;
-      border-radius: 20px;
-      text-align: center;
-      font-size: 90%;
-      margin-top: 30px;
-      width: 100%;
-      position: relative;
-      font-family:'Times New Roman', Times, serif;
-}
-.registro_contenedor{
-position: absolute;
-background-color: rgb(0, 0, 0);
-width: 80%;
-top: -5%;
-left:16%;
-box-shadow: 0 0 6px rgb(255, 255, 255);
-border: solid;
-border: 50px;
-border-color: antiquewhite;
-
-}
-.registro_form{
-background-color: rgb(0, 0, 0);
-border: 5px solid rgb(255, 255, 255);
-padding: 15px;
-border-radius: 10px;
-box-shadow: 0px 0px 10px rgba(0, 0, 0, 0.5);
-display: flex;
-flex-direction: column;
-gap: 5px; 
-width: 100%; 
-max-width: 400px; 
-font-size: 50%;
-margin-left: 5%;
-margin-top: -5%;
-}
-}
-
-
-@media (min-width: 769px) and (max-width: 1024px) {
-/* Estilos para pantallas entre 769px y 1024px */
-
-.inicio_sesion_contenedor{
-font-size: 30px;
-text-align: center;
-font-family:'Lucida Sans', 'Lucida Sans Regular', 'Lucida Grande', 'Lucida Sans Unicode', Geneva, Verdana, sans-serif;
-position: relative;
-left: 10%;
-margin-top: 20%;
-
-}
-.inicio_sesion_container_titulo{
-position: absolute;
-background-color: rgb(0, 0, 0);
-width: 30%;
-top: -7%;
-left:24%;
-box-shadow: 0 0 6px rgb(255, 255, 255);
-border: solid;
-border: 50px;
-border-color: antiquewhite;
-}
-.inicio_sesion_boton{
-background-image: url('https://static.vecteezy.com/system/resources/thumbnails/000/549/015/small/vector-apr-2018-19.jpg');
-      background-size: cover;
-      border: none;
-      padding: 10px 20px;
-      cursor: pointer;
-      border-radius: 20px;
-      text-align: center;
-      font-size: 90%;
-      margin-top: 30px;
-      width: 100%;
-      position: relative;
-      font-family:'Times New Roman', Times, serif;
-}
-.registro_contenedor{
-position: absolute;
-background-color: rgb(0, 0, 0);
-width: 35%;
-top: -5%;
-left:16%;
-box-shadow: 0 0 6px rgb(255, 255, 255);
-border: solid;
-border: 50px;
-border-color: antiquewhite;
-
-}
-.registro_form{
-background-color: rgb(0, 0, 0);
-border: 5px solid rgb(255, 255, 255);
-padding: 15px;
-border-radius: 10px;
-box-shadow: 0px 0px 10px rgba(0, 0, 0, 0.5);
-display: flex;
-flex-direction: column;
-gap: 5px; 
-width: 100%; 
-max-width: 400px; 
-font-size: 50%;
-margin-left: 5%;
-margin-top: -5%;
-}
-}
-
-
-@media (min-width: 1025px) and (max-width: 1280px) {
-/* Estilos para pantallas entre 1025px y 1280px */
-
-.inicio_sesion_contenedor{
-font-size: 30px;
-text-align: center;
-font-family:'Lucida Sans', 'Lucida Sans Regular', 'Lucida Grande', 'Lucida Sans Unicode', Geneva, Verdana, sans-serif;
-position: relative;
-left: 15%;
-margin-top: 15%;
-
-}
-.inicio_sesion_container_titulo{
-position: absolute;
-background-color: rgb(0, 0, 0);
-width: 30%;
-top: -7%;
-left:23%;
-box-shadow: 0 0 6px rgb(255, 255, 255);
-border: solid;
-border: 50px;
-border-color: antiquewhite;
-}
-.inicio_sesion_boton{
-background-image: url('https://static.vecteezy.com/system/resources/thumbnails/000/549/015/small/vector-apr-2018-19.jpg');
-      background-size: cover;
-      border: none;
-      padding: 10px 20px;
-      cursor: pointer;
-      border-radius: 20px;
-      text-align: center;
-      font-size: 90%;
-      margin-top: 30px;
-      width: 100%;
-      position: relative;
-      font-family:'Times New Roman', Times, serif;
-}
-.registro_contenedor{
-position: absolute;
-background-color: rgb(0, 0, 0);
-width: 35%;
-top: -5%;
-left:16%;
-box-shadow: 0 0 6px rgb(255, 255, 255);
-border: solid;
-border: 50px;
-border-color: antiquewhite;
-
-}
-.registro_form{
-background-color: rgb(0, 0, 0);
-border: 5px solid rgb(255, 255, 255);
-padding: 15px;
-border-radius: 10px;
-box-shadow: 0px 0px 10px rgba(0, 0, 0, 0.5);
-display: flex;
-flex-direction: column;
-gap: 5px; 
-width: 100%; 
-max-width: 400px; 
-font-size: 50%;
-margin-left: 5%;
-margin-top: -5%;
-}
-
-
-}
-
-
-
-@media (min-width: 1281px) and (max-width: 2000px) {
-/* Estilos para pantallas entre 1281px y 1440px */
-.inicio_sesion_contenedor{
-font-size: 30px;
-text-align: center;
-font-family:'Lucida Sans', 'Lucida Sans Regular', 'Lucida Grande', 'Lucida Sans Unicode', Geneva, Verdana, sans-serif;
-position: relative;
-left: 15%;
-margin-top: 15%;
-width: 100%;
-height: 100%;
-
-}
-.inicio_sesion_container_titulo{
-position: absolute;
-background-color: rgb(0, 0, 0);
-width: 30%;
-top: -7%;
-left:23%;
-box-shadow: 0 0 6px rgb(255, 255, 255);
-border: solid;
-border: 50px;
-border-color: antiquewhite;
-}
-.inicio_sesion_boton {
-  background-image: url('https://static.vecteezy.com/system/resources/thumbnails/000/549/015/small/vector-apr-2018-19.jpg');
-  background-size: cover;
+/* Botón de envío mejorado */
+.submit-button {
+  background: linear-gradient(135deg, #FFD700, #FFA500);
   border: none;
-  padding: 10px 20px;
+  padding: 18px 35px;
   cursor: pointer;
-  border-radius: 20px;
-  text-align: center;
-  font-size: 90%;
-  margin-top: 30px;
-  width: 100%;
-  position: relative;
+  border-radius: 25px;
+  font-size: 1.3rem;
+  font-weight: bold;
+  color: #000;
   font-family: 'Times New Roman', Times, serif;
-  color: white;
-  transition: transform 0.3s ease, box-shadow 0.3s ease, opacity 0.3s ease;
-}
-
-.inicio_sesion_boton:hover {
-  transform: scale(1.05);
-  box-shadow: 0 0 15px rgba(255, 255, 255, 0.5);
-  opacity: 0.9;
-}
-
-.registro_contenedor{
-position: absolute;
-background-color: rgb(0, 0, 0);
-width: 35%;
-top: -5%;
-left:16%;
-box-shadow: 0 0 6px rgb(255, 255, 255);
-border: solid;
-border: 50px;
-border-color: antiquewhite;
-
-}
-.registro_form{
-background-color: rgb(0, 0, 0);
-border: 5px solid rgb(255, 255, 255);
-padding: 15px;
-border-radius: 10px;
-box-shadow: 0px 0px 10px rgba(0, 0, 0, 0.5);
-display: flex;
-flex-direction: column;
-gap: 5px; 
-width: 100%; 
-max-width: 400px; 
-font-size: 50%;
-margin-left: 5%;
-margin-top: -5%;
-}
-
-
-}
-@keyframes fadeInScale {
-  from {
-    opacity: 0;
-    transform: scale(0.8);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-.logo-preview {
-  text-align: center;
   margin-top: 15px;
+  transition: all 0.3s ease;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  box-shadow: 0 5px 15px rgba(255, 215, 0, 0.4);
+  position: relative;
+  overflow: hidden;
 }
 
-.logo-preview img {
-  max-width: 120px;
-  max-height: 120px;
-  border-radius: 10px;
-  border: 2px solid #d4af37;
-  box-shadow: 0 0 15px rgba(218, 165, 32, 0.8);
-  animation: fadeInScale 0.5s ease-out;
+.submit-button::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+  transition: left 0.5s;
 }
 
-.inicio_sesion_letra {
-  font-size: 16px;
-  color: #ffffff;
+.submit-button:hover::before {
+  left: 100%;
+}
+
+.submit-button:hover {
+  transform: scale(1.05);
+  box-shadow: 0 8px 25px rgba(255, 215, 0, 0.6);
+  background: linear-gradient(135deg, #FFA500, #FFD700);
+}
+
+.submit-button:active {
+  transform: scale(0.98);
+}
+
+/* Enlaces de cambio de formulario mejorados */
+.form-switch-text {
+  font-size: 1rem;
+  color: #ccc;
   text-align: center;
   margin-top: 20px;
 }
 
-.registro-link {
-  color: #fbff00;
+.switch-link {
+  color: #FFD700;
   text-decoration: none;
   font-weight: bold;
-  margin-left: 5px;
-  cursor: pointer;
-  transition: color 0.3s ease;
+  margin-left: 8px;
+  transition: all 0.3s ease;
+  position: relative;
 }
 
-.registro-link:hover {
-    color: #fff205;
-    text-shadow: 0 0 4px white;
-    text-decoration: underline;
-    transform: scale(5.1);
-  }
-
-  .inicia-sesion-link {
-  color: #ffff00;
-  text-decoration: none;
-  font-weight: bold;
-  margin-left: 5px;
-  cursor: pointer;
-  transition: color 0.3s ease, transform 0.2s ease;
+.switch-link::after {
+  content: '';
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  width: 0;
+  height: 2px;
+  background: #FFD700;
+  transition: width 0.3s ease;
 }
 
-.inicia-sesion-link:hover {
-
-  text-shadow: 0 0 4px #ffffff;
-  text-decoration: underline;
-  transform: scale(1.3);
-}
-.input-fecha {
-  padding: 10px 12px;
-  font-size: 16px;
-  border: 2px solid #aaa;
-  border-radius: 8px;
-  background-color: #000000;
-  color: #ffffff;
-  outline: none;
-  transition: border-color 0.3s ease, box-shadow 0.3s ease;
-}
-
-.input-fecha:hover {
-  border-color: #e2b307;
-  color: #d4af37;
-
-  box-shadow: 0 0 6px rgba(255, 247, 2, 0.5);
-
-}
-.select-posicion {
+.switch-link:hover::after {
   width: 100%;
-  padding: 10px 12px;
-  font-size: 16px;
-  color: #ffffff;
-  background-color: #000000;
-  border: 2px solid #aaa;
-  border-radius: 8px;
-  appearance: none; /* Oculta flechita por defecto */
-  background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24'%3E%3Cpath fill='%23333' d='M7 10l5 5 5-5z'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-  background-size: 16px 16px;
-  transition: border-color 0.3s ease, box-shadow 0.3s ease;
 }
 
-.select-posicion:focus {
-  border-color: #fbff16;
-  box-shadow: 0 0 6px rgba(208, 212, 0, 0.5);
-  outline: none;
+.switch-link:hover {
+  color: #fff;
+  text-shadow: 0 0 8px #FFD700;
 }
-.form-imagen {
+
+/* Estilo del input de archivo mejorado */
+.file-input-group {
+  position: relative;
+}
+
+.file-label {
+  display: block;
+  cursor: pointer;
+}
+
+.file-upload-area {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  padding: 25px;
+  background: linear-gradient(145deg, #1a1a1a, #0a0a0a);
+  border: 2px dashed #FFD700;
+  border-radius: 15px;
+  transition: all 0.3s ease;
+  text-align: center;
 }
 
-.form-imagen label {
+.file-upload-area:hover {
+  background: linear-gradient(145deg, #222, #111);
+  border-color: #FFA500;
+  box-shadow: 0 0 20px rgba(255, 215, 0, 0.3);
+}
+
+.upload-icon {
+  font-size: 2.5rem;
+  color: #FFD700;
+  margin-bottom: 10px;
+}
+
+.file-label-text {
+  color: #FFD700;
+  font-size: 1.1rem;
   font-weight: bold;
-  color: #444;
-}
-label{
-  font-family: Georgia, 'Times New Roman', Times, serif;
-  font-size: 15px;
+  margin-bottom: 5px;
+  display: block;
 }
 
-.input-imagen {
-  padding: 10px;
-  background-color: #000000;
-  border: 2px solid #aaa;
-  border-radius: 8px;
-  font-size: 14px;
+.file-hint {
+  color: #888;
+  font-size: 0.9rem;
+}
+
+.file-input-hidden {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
   cursor: pointer;
-  transition: border-color 0.3s ease, box-shadow 0.3s ease;
 }
 
-.input-imagen:hover {
-  border-color: #d4b100;
-  box-shadow: 0 0 6px rgba(212, 184, 0, 0.4);
+.logo-preview {
+  text-align: center;
+  margin-top: 20px;
 }
 
 .logo-preview img {
   width: 150px;
-  height: 150;
-  border-radius: 8px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+  height: 150px;
+  border: 4px solid #FFD700;
+  border-radius: 15px;
+  box-shadow: 0 0 20px rgba(255, 215, 0, 0.5);
+  object-fit: cover;
+  transition: transform 0.3s ease;
 }
-.pa{
-  font-size: 20px;
+
+.logo-preview img:hover {
+  transform: scale(1.05);
+}
+
+/* Mensaje de error mejorado */
+.error-message {
+  color: #FFD700;
+  text-align: center;
+  font-size: 1rem;
+  background: linear-gradient(145deg, #2a0a0a, #1a0000);
+  padding: 15px;
+  border-radius: 12px;
+  border: 2px solid #FFD700;
+  margin-top: 15px;
+  box-shadow: 0 0 15px rgba(255, 215, 0, 0.3);
+  animation: errorPulse 2s ease-in-out infinite alternate;
+}
+
+@keyframes errorPulse {
+  0% { opacity: 0.8; }
+  100% { opacity: 1; }
+}
+
+/* Estilos de SweetAlert personalizados */
+.swal-custom-popup {
+  background-color: #000000 !important;
+  color: #fff !important;
+  border: 3px solid #FFD700 !important;
+}
+
+.swal-custom-title {
+  color: #FFD700 !important;
+}
+
+/* Animaciones */
+@keyframes fadeInScale {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.form-card {
+  animation: fadeInScale 0.6s ease-out;
+}
+
+/* Media queries para un diseño responsivo */
+@media (min-width: 769px) {
+  .form-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .form-row {
+    grid-template-columns: 1fr;
+    gap: 15px;
+  }
+
+  .form-card {
+    padding: 25px;
+  }
+
+  .titulo {
+    font-size: 2.5rem;
+  }
+  
+  .submit-button {
+    font-size: 1.1rem;
+    padding: 15px 25px;
+  }
+}
+
+@media (max-width: 480px) {
+  .form-card {
+    padding: 20px;
+  }
+
+  .titulo {
+    font-size: 2rem;
+  }
 }
 </style>

@@ -5,7 +5,7 @@
         <video :src="video.url" controls></video>
         <div class="video-info">
           <p class="description">{{ video.descripcion }}</p>
-          <p class="likes">❤️ {{ video.likes }} Likes</p>
+          <p class="likes">🔥 {{ video.likes }} Likes</p>
         </div>
         <div class="menu">
           <button @click="toggleMenu(index)">⋮</button>

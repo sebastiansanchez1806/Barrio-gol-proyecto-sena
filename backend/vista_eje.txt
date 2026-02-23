@@ -1,0 +1,345 @@
+
+
+import os
+import smtplib
+from dotenv import load_dotenv
+from datetime import datetime, timedelta
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+import uuid
+from fastapi import FastAPI, UploadFile, File, Form, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect, status
+from jinja2 import Environment, FileSystemLoader
+from sqlalchemy.orm import Session
+import bcrypt
+from sqlalchemy import and_, desc, or_
+from modelo import CodigoRecuperacion, CodigoRegistro, Enfrentamientos, NotificacionesEquipo, Registro, SolicitudesIngreso, VideoReport
+import uvicorn
+from pydantic import BaseModel
+from fastapi_socketio import SocketManager
+from conexion import engine, get_db
+from modelo import Base, Contacto, Jugador, Contacto_usuarios, Equipos, ReporteUsuario, SolicitudesTorneo, UserVideos, Torneos, partidos, Equipos, Registro, Messages as Mensajes
+import modelo
+from schemas import CodigoActualizacionCorreo, CodigoVerificacionRequest, ConfirmarCorreoRequest, CorreoActualizarRequest, CorreoRegistroRequest, CorreoRequest, CreadorResponse, EnfrentamientoResultado, EnfrentamientosTorneoResponse, EquipoConResultado, EquipoResponse, NotificacionEquipoBase, NotificacionEquipoRespuesta, ParticipanteResponse, PartidoFinalizadoResponse, PartidosPaginadosResponse, RegistroBase as clie, LoginRequest, ReporteCreate, ReporteUsuarioSchema, ResultadoEnfrentamiento, ResultadoTorneoCompletoResponse, SolicitudUnion, SolicitudUnirseCreate, StatusTorneoResponse, TorneoResponse, VerificarCodigoRequest, ActualizarContraseñaNuevaRequest, ConfirmarContraseñaRequest, RecuperarContraseñaRequest
+from schemas import ContactForm, Contactousuers, JugadorForm, DatosTeams, Message, Torneo, Partidos, DatosTeams
+from modelo import GaleriaEquipo, Like, SolicitudUnirse
+from typing import Any, Dict, List, Optional
+from fastapi.middleware.cors import CORSMiddleware
+import random
+import socketio
+import requests
+from passlib.context import CryptContext
+from fastapi.staticfiles import StaticFiles
+from fastapi import HTTPException
+import logging
+from sqlalchemy import func, text
+import schemas
+
+# 1. Carga las variables de entorno
+load_dotenv(dotenv_path='correo.env')
+# 2. Define las variables de configuración de correo
+MAIL_USERNAME = os.getenv("MAIL_USERNAME")
+MAIL_PASSWORD = os.getenv("MAIL_PASSWORD")
+MAIL_SERVER = os.getenv("MAIL_SERVER")
+MAIL_PORT = int(os.getenv("MAIL_PORT", 587))
+
+# 3. Define el resto de tu configuración y tu aplicación
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+env = Environment(loader=FileSystemLoader('.'))
+app = FastAPI()
+
+# Resto del código...
+app.mount("/imagenes", StaticFiles(directory="imagenes"), name="x")
+app.mount("/imagenes_cancha_torneos", StaticFiles(directory="imagenes_cancha_torneos"), name="logospartidos")
+app.mount("/imagenescancha", StaticFiles(directory="imagenescancha"), name="imagenescancha")
+app.mount("/logos", StaticFiles(directory="logos"), name="logos")
+app.mount("/logostorneos", StaticFiles(directory="logostorneos"), name="logostorneos")
+app.mount("/logospartidos", StaticFiles(directory="logospartidos"), name="logospartidos")
+app.mount("/logosteams", StaticFiles(directory="logosteams"), name="logosteams")
+app.mount("/static", StaticFiles(directory="logosteams"), name="static")
+app.mount("/media", StaticFiles(directory="media"), name="media")
+app.mount("/micarpeta", StaticFiles(directory="micarpeta"), name="micarpeta")
+app.mount("/videos", StaticFiles(directory="videos"), name="videos")
+sio = socketio.AsyncServer(
+    cors_allowed_origins=["http://localhost:5173"], 
+    async_mode='asgi'
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],  
+    allow_credentials=True,
+    allow_methods=["*"],  
+    allow_headers=["*"],  
+)
+Base.metadata.create_all(bind=engine)
+connections: list[WebSocket] = []
+
+@app.get("/equipos/{id_equipo}/solicitudes_pendientes")
+async def obtener_solicitudes_pendientes(id_equipo: int, db: Session = Depends(get_db)):
+    solicitudes = db.query(
+        SolicitudesIngreso.id.label("id_solicitud"),
+        SolicitudesIngreso.documento_usuario,
+        SolicitudesIngreso.fecha_solicitud,
+        Registro.nombre.label("nombre_usuario"),
+        Registro.imagen.label("logo_usuario")
+    ).join(
+        Registro, SolicitudesIngreso.documento_usuario == Registro.documento
+    ).filter(
+        SolicitudesIngreso.id_equipo == id_equipo,
+        SolicitudesIngreso.estado == "pendiente",
+        Registro.equipo_tiene == 0  # Solo usuarios sin equipo
+    ).all()
+
+    resultado = []
+    for solicitud in solicitudes:
+        resultado.append({
+            "id_solicitud": solicitud.id_solicitud,
+            "documento_usuario": solicitud.documento_usuario,
+            "fecha_solicitud": solicitud.fecha_solicitud,
+            "nombre_usuario": solicitud.nombre_usuario,
+            "logo_usuario": solicitud.logo_usuario
+        })
+
+    return {"solicitudes": resultado}
+
+@app.get("/equipos/{id_equipo}/lider", response_model=dict)
+async def obtener_lider_equipo(id_equipo: int, db: Session = Depends(get_db)):
+    # Primero actualiza puntos y nivel
+    actualizar_puntos_nivel_equipo(id_equipo, db)
+
+    equipo = db.query(Equipos).filter(Equipos.Id_team == id_equipo).first()
+    if not equipo:
+        raise HTTPException(status_code=404, detail="Equipo no encontrado")
+    
+    if not equipo.capitan:
+        raise HTTPException(status_code=404, detail="Líder del equipo no encontrado en la base de datos")
+    
+    registro = db.query(Registro).filter(
+        Registro.equipo_tiene == id_equipo,
+        Registro.documento == equipo.capitan.documento
+    ).first()
+    
+    return {
+        "lider": {
+            "nombre": equipo.capitan.nombre,
+            "documento": equipo.capitan.documento,
+            "correo": equipo.capitan.correo,
+            "telefono": equipo.capitan.celular,
+            "imagen": registro.imagen if registro else None,
+            "fecha_nacimiento": registro.fecha_nacimiento if registro else None
+        }
+    }
+
+@app.get("/equipos/{id_equipo}/integrantes")
+async def contar_integrantes(id_equipo: int, db: Session = Depends(get_db)):
+    equipo = db.query(Equipos).filter(Equipos.Id_team == id_equipo).first()
+
+    if not equipo:
+        raise HTTPException(status_code=404, detail="Equipo no encontrado")
+
+    # Contar todos los miembros asociados al equipo
+    conteo = db.query(Registro).filter(
+        Registro.equipo_tiene == id_equipo
+    ).count()
+
+    return conteo
+
+
+@app.get("/equipos/{id_equipo}/detalle/", response_model=dict)
+async def obtener_equipo_detalle(id_equipo: int, db: Session = Depends(get_db)):
+    """
+    Obtiene los detalles completos de un equipo, incluyendo la información
+    básica del equipo y una lista de sus miembros (excluyendo al capitán).
+    
+    Se asume la existencia de las clases Equipos y Registro y la función get_db.
+    """
+    # 1. Obtener el equipo de la base de datos
+    equipo = db.query(Equipos).filter(Equipos.Id_team == id_equipo).first()
+    
+    if not equipo:
+        raise HTTPException(status_code=404, detail="Equipo no encontrado")
+
+    # Guardar el documento del capitán para excluirlo de la lista de miembros
+    documento_capitan = equipo.capitan_documento
+
+    # 2. Obtener los miembros del equipo (excluyendo al capitán)
+    # Asumo que 'Registro' contiene a todos los usuarios, incluyendo el capitán,
+    # y que 'equipo_tiene' es la FK al equipo.
+    miembros = db.query(Registro).filter(
+        Registro.equipo_tiene == id_equipo, 
+        Registro.documento != documento_capitan
+    ).all()
+
+    # 3. Construir la respuesta
+    return {
+        "equipo": {
+            "id": equipo.Id_team,
+            "nombre": equipo.nombreteam,
+            "descripcion": equipo.Descripcion,
+            "numeropeople": equipo.numeropeople,
+            "capitan": equipo.capitanteam,
+            "requisitos_join": equipo.requisitos_join,  # <-- CAMPO SOLICITADO AGREGADO AQUÍ
+            "ubicacion": equipo.location,
+            "logo": equipo.logoTeam,
+            "puntos": equipo.puntos,
+            "nivel": equipo.nivel
+        },
+        "miembros": [
+            {
+                "nombre": miembro.nombre,
+                "documento": miembro.documento,
+                "imagen": miembro.imagen,
+                "fecha_nacimiento": miembro.fecha_nacimiento
+            } for miembro in miembros
+        ]
+    }
+@app.post("/equipos/{id_team}/expulsar/{documento_miembro}")
+async def expulsar_miembro(id_team: int, documento_miembro: str, db: Session = Depends(get_db)):
+    # 1. Buscar al usuario en la base de datos
+    usuario = db.query(Registro).filter(Registro.documento == documento_miembro).first()
+    if not usuario:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+
+    # 2. Validar si el usuario pertenece al equipo
+    if usuario.equipo_tiene != id_team:
+        raise HTTPException(status_code=400, detail="El usuario no pertenece a este equipo")
+
+    # 3. Cargar el equipo para actualizar 'numeropeople'
+    equipo = db.query(Equipos).filter(Equipos.Id_team == id_team).first()
+    if not equipo:
+        raise HTTPException(status_code=404, detail="No se encontró el equipo")
+
+    # 4. Actualizar el estado del usuario para indicar que ya no tiene equipo
+    usuario.equipo_tiene = 0  # Sin equipo
+    
+    # 5. Decrementar el número de personas del equipo
+    if equipo.numeropeople > 0:
+        equipo.numeropeople -= 1  # ➖ Decrementa en 1
+
+    db.commit()  # Guarda los cambios del usuario y del equipo
+
+    # 6. Crear la notificación
+    notificacion = NotificacionEquipoBase(
+        id_equipo=id_team,
+        documento_usuario=documento_miembro,
+        descripcion="Ha sido eliminado del equipo"
+    )
+    crear_notificacion_equipo(notificacion, db)
+
+    # 7. 🎯 SOLUCIÓN: Usar el mismo sistema de WebSockets interno de FastAPI
+    # Notificar a todas las conexiones activas sobre la expulsión
+    for connection in connections:
+        try:
+            await connection.send_text(f"expulsion:{documento_miembro}:{usuario.nombre}")
+        except Exception as e:
+            # Si la conexión falló, la removemos de la lista
+            print(f"Error enviando mensaje WebSocket: {e}")
+            try:
+                connections.remove(connection)
+            except:
+                pass
+
+    return {
+        "mensaje": f"El usuario {usuario.nombre} ha sido expulsado del equipo y el conteo de miembros ha sido actualizado",
+        "nuevo_numero_miembros": equipo.numeropeople
+    }
+@app.post("/solicitudes_ingreso/{id_solicitud}/aceptar")
+async def aceptar_solicitud_ingreso(id_solicitud: int, db: Session = Depends(get_db)):
+    solicitud = db.query(SolicitudesIngreso).filter(SolicitudesIngreso.id == id_solicitud).first()
+    if not solicitud:
+        raise HTTPException(status_code=404, detail="No se encontró la solicitud")
+
+    usuario = db.query(Registro).filter(Registro.documento == solicitud.documento_usuario).first()
+    if not usuario:
+        raise HTTPException(status_code=404, detail="No se encontró el usuario")
+
+    if usuario.equipo_tiene and usuario.equipo_tiene != 0:
+        raise HTTPException(status_code=400, detail="El usuario ya pertenece a un equipo")
+
+    # Guarda los datos que vas a usar luego, ANTES de eliminar
+    id_equipo = solicitud.id_equipo
+    documento_usuario = solicitud.documento_usuario
+
+    # PASO 1: Cargar el equipo para actualizar 'numeropeople'
+    equipo = db.query(Equipos).filter(Equipos.Id_team == id_equipo).first()
+    if not equipo:
+        raise HTTPException(status_code=404, detail="No se encontró el equipo asociado a la solicitud")
+
+    # Asignar equipo al usuario
+    usuario.equipo_tiene = id_equipo
+    
+    # PASO 2: Incrementar el número de personas del equipo
+    equipo.numeropeople += 1  # ➕ Incrementa en 1
+    
+    db.commit() # Realiza el commit de los cambios en usuario y equipo
+
+    # Eliminar solicitudes (incluyendo la actual) menos rechazadas
+    db.query(SolicitudesIngreso).filter(
+        SolicitudesIngreso.documento_usuario == documento_usuario,
+        SolicitudesIngreso.estado != "rechazada"
+    ).delete(synchronize_session=False)
+    db.commit()
+
+    # Crear notificación
+    notificacion = NotificacionEquipoBase(
+        id_equipo=id_equipo,
+        documento_usuario=documento_usuario,
+        descripcion="Ha sido aceptado en el equipo"
+    )
+    crear_notificacion_equipo(notificacion, db)
+
+    # Notificación WebSocket
+    for connection in connections:
+        await connection.send_text(f"Nuevo integrante: {usuario.nombre}")
+
+    return {
+        "mensaje": "Solicitud aceptada, equipo asignado, conteo de miembros actualizado y todas sus solicitudes eliminadas (excepto las rechazadas)",
+        "usuario": usuario.nombre,
+        "nuevo_numero_miembros": equipo.numeropeople # Opcional: muestra el nuevo conteo
+    }
+@app.post("/rechazar_solicitud/{id}")
+async def rechazar_solicitud(id: int, db: Session = Depends(get_db)):
+    print(f"ID recibido para rechazar: {id}")
+
+    # Buscar la solicitud en la tabla correcta
+    solicitud = db.query(SolicitudesIngreso).filter(SolicitudesIngreso.id == id).first()
+    print("Solicitud encontrada:", solicitud)
+
+    if not solicitud:
+        print("No se encontró la solicitud en la base de datos")
+        raise HTTPException(status_code=404, detail="Solicitud no encontrada")
+
+    # Actualizar el estado de la solicitud a rechazada
+    solicitud.estado = 'rechazada'
+    db.commit()
+    print(f"Solicitud {id} rechazada correctamente.")
+
+    return {"mensaje": "Solicitud rechazada correctamente"}
+
+
+@app.get("/equipos/{id_equipo}/solicitudes_pendientes")
+async def obtener_solicitudes_pendientes(id_equipo: int, db: Session = Depends(get_db)):
+    solicitudes = db.query(
+        SolicitudesIngreso.id.label("id_solicitud"),
+        SolicitudesIngreso.documento_usuario,
+        SolicitudesIngreso.fecha_solicitud,
+        Registro.nombre.label("nombre_usuario"),
+        Registro.imagen.label("logo_usuario")
+    ).join(
+        Registro, SolicitudesIngreso.documento_usuario == Registro.documento
+    ).filter(
+        SolicitudesIngreso.id_equipo == id_equipo,
+        SolicitudesIngreso.estado == "pendiente",
+        Registro.equipo_tiene == 0  # Solo usuarios sin equipo
+    ).all()
+
+    resultado = []
+    for solicitud in solicitudes:
+        resultado.append({
+            "id_solicitud": solicitud.id_solicitud,
+            "documento_usuario": solicitud.documento_usuario,
+            "fecha_solicitud": solicitud.fecha_solicitud,
+            "nombre_usuario": solicitud.nombre_usuario,
+            "logo_usuario": solicitud.logo_usuario
+        })
+
+    return {"solicitudes": resultado}

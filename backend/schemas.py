@@ -1,7 +1,11 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from fastapi import File, Form, UploadFile
 from typing import Optional
-from datetime import datetime
+from datetime import date, datetime
+
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String
+
+from conexion import Base
 
 class RegistroBase(BaseModel):
     documento: str = Form(...)
@@ -16,14 +20,35 @@ class RegistroBase(BaseModel):
     posicion : str = Form(...)
     imagen : Optional[str]=None
     equipos_tiene: Optional [int]  = 0
-    
+
+class PQRSBase(BaseModel):
+    tipo: str
+    comentario: str
+    fecha_radicacion: date
+
+class PQRSCreate(PQRSBase):
+    documento_usuario: str
+
+class PQRSResponse(PQRSBase):
+    id: str
+    documento_usuario: str
+    respuesta: str = "No hay respuesta aún"
+
+    class Config:
+        orm_mode = True
+
 
 class LoginRequest(BaseModel):
     correo: str
     contraseña: str
 
-    
+class ConfirmarContraseñaRequest(BaseModel):
+    documento: str
+    contraseña_actual: str
 
+class ActualizarContraseñaNuevaRequest(BaseModel):
+    documento: str
+    contraseña_nueva: str
 class ContactForm(BaseModel):
     nombre: str
     queja_reclamo_quest: str
@@ -48,14 +73,44 @@ class JugadorForm(BaseModel):
     Edad : str
 
 class DatosTeams(BaseModel):
-    Id_team: int    
-    nombreteam : str
-    Descripcion : str
-    numeropeople : int
-    capitanteam : str
-    requisitos_join : str
-    location : str
-    logoTeam : Optional[str]=None
+    Id_team: int 
+    nombreteam: str
+    puntos: int = Field(..., description="Puntos acumulados del equipo")
+    nivel: int = Field(..., description="Nivel del equipo")
+    Descripcion: str
+    numeropeople: int = Field(..., description="Número de miembros del equipo")
+    capitanteam: str
+    requisitos_join: str
+    location: str
+    logoTeam: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+class EquipoInfo(BaseModel):
+    id: Optional[int]
+    nombre: Optional[str]
+    logo: Optional[str]
+
+class CreadorInfo(BaseModel):
+    documento: Optional[str]
+    nombre: Optional[str]
+    logo: Optional[str]
+
+class PartidoResultadoInfo(BaseModel):
+    equipo_local: EquipoInfo
+    equipo_visitante: EquipoInfo
+    goles_local: int
+    goles_visitantes: int
+    resultado: str
+
+class PartidoFinalizadoResponse(BaseModel):
+    id_partido: int
+    nombre_partido: str
+    dia: str
+    resultado_partido: PartidoResultadoInfo
+    creador: CreadorInfo
+    logomatch: Optional[str] = None
+
 
 class SolicitudIngresoOut(BaseModel):
     id: int
@@ -66,39 +121,53 @@ class SolicitudIngresoOut(BaseModel):
 
     class Config:
         from_attributes = True
-
+class SolicitudUnion(BaseModel):
+    documento_usuario: str
+    
 class PublicacionGaleria(BaseModel):
     id_team: int
     descripcion: str
-    tipo_media: str  # 'imagen' o 'video'
+    tipo_media: str
     archivo_url: Optional[str] = None
 
+class NotificacionEquipoBase(BaseModel):
+    id_equipo: int
+    documento_usuario: str
+    descripcion: str
+
+class NotificacionEquipoRespuesta(NotificacionEquipoBase):
+    fecha: datetime
+
+    class Config:
+        from_attributes = True
+
+class UsuarioNotificacion(BaseModel):
+    nombre: Optional[str]
+    documento: str
 class videos(BaseModel):
     id: int
     url: str
     descripcion: str
-    likes: int = 0  # Inicialmente 0 likes
+    likes: int = 0  
+    fecha_subida: datetime 
 
-# Schema para recibir datos al dar un like
+class ReporteCreate(BaseModel):
+    motivo: str
+    descripcion: str
+    usuario_documento: str 
+
 class LikeCreate(BaseModel):
     video_id: int
-
-# Schema para mostrar información de un like
 class LikeResponse(BaseModel):
     id: int
     video_id: int
-    usuario_id: int
+    usuario_id: str  
     timestamp: datetime
     class Config:
-        from_attributes = True  # ✅ Convierte objetos SQLAlchemy a JSON                                                                                         
-    
-
-# Schema para contar likes en un video
+        from_attributes = True
 class LikeCountResponse(BaseModel):
     video_id: int
     total_likes: int
-
-     
 from pydantic import BaseModel
 from typing import Optional, List
 
@@ -106,11 +175,11 @@ class Torneo(BaseModel):
     id_torneo: int
     nombre: str
     documento_creador: str
-    tp_futbol: str  # Tipo de fútbol (fútbol, fútbol sala, etc.)
-    tipo_torneo: str  # Eliminación directa, liga, grupos, etc.
+    tp_futbol: str 
+    tipo_torneo: str  
     fecha_inicio: str
     ubicacion: str
-    como_llegar: str  # Indicaciones de llegada
+    como_llegar: str 
     lugar: str
     
     imagen_cancha: Optional[UploadFile] = File(None)
@@ -119,24 +188,125 @@ class Torneo(BaseModel):
     premiacion: str
     reglas: str
 
-    categorias: str  # Ej: "juvenil, libre, femenina"
+    categorias: str 
     costo_inscripcion: float
 
-    torneo_logo: Optional[str] = None  # Imagen representativa del torneo
+    torneo_logo: Optional[str] = None  
     estado: Optional[str] = "en espera"
     id_ganador: Optional[int] = None
 
+class TorneoFinalizar(BaseModel):
+    id_ganador: int
 
 class SolicitudTorneo(BaseModel):
     id_solicitud: int
     id_torneo: int
     documento_equipo: str
-    estado: Optional[str] = "pendiente"  # Estado por defecto es pendiente
+    estado: Optional[str] = "pendiente" 
 
-from pydantic import BaseModel
-from typing import Optional
+class EquipoResponse(BaseModel):
+    id: int
+    nombre: str
+    logo: str
 
-# Esquema para el partido
+    class Config:
+        orm_mode = True
+
+class ParticipanteResponse(BaseModel):
+    id: int
+    nombre: str
+    logo: str
+    estado: str
+
+    class Config:
+        orm_mode = True
+
+class ResultadoTorneoResponse(BaseModel):
+    ganador: EquipoResponse
+    perdedores: List[EquipoResponse]
+class CreadorResponse(BaseModel):
+    documento: str
+    nombre: str
+    imagen: Optional[str]
+
+    class Config:
+        orm_mode = True
+
+class TorneoResponse(BaseModel):
+    id: int
+    nombre: str
+    tipo: str
+    ubicacion: str
+    fecha_inicio: str
+    estado: str
+    logo: Optional[str]
+    premiacion: str
+    categorias: str
+    costo_inscripcion: float
+    reglas: str
+    creador: CreadorResponse
+
+    class Config:
+        orm_mode = True
+
+class ResultadoTorneoCompletoResponse(BaseModel):
+    torneo: TorneoResponse
+    ganador: EquipoResponse
+    perdedores: List[EquipoResponse]
+
+    class Config:
+        orm_mode = True
+
+class EquipoConResultado(BaseModel):
+    id: int
+    nombre: str
+    logo: str
+    resultado: int
+
+class EnfrentamientoResultado(BaseModel):
+    id_enfrentamiento: int
+    fecha: str
+    hora: str
+    estado: str
+    equipo_a: EquipoConResultado
+    equipo_b: EquipoConResultado
+
+class EnfrentamientosTorneoResponse(BaseModel):
+    id_torneo: int
+    enfrentamientos: List[EnfrentamientoResultado]
+
+class ResultadoEnfrentamiento(BaseModel):
+    id_equipo_1: int
+    goles_equipo_1: int
+    id_equipo_2: int
+    goles_equipo_2: int
+class EnfrentamientoBase(BaseModel):
+    id_torneo: int
+    fecha: str
+    hora: str
+    equipo_a: int       
+    equipo_b: int 
+    resultado_a: Optional[int] = None
+    resultado_b: Optional[int] = None
+    ganador: Optional[str] = None
+    
+class StatusTorneoResponse(BaseModel):
+    estado: str  
+    nombre_equipo: Optional[str] = None
+    id_equipo: Optional[int] = None
+    es_creador: bool
+
+class EnfrentamientoCreate(EnfrentamientoBase):
+    pass
+
+    class Config:
+        orm_mode = True
+
+class Enfrentamiento(EnfrentamientoBase):
+    id_enfrentamiento: int
+
+    class Config:
+        orm_mode = True
 class Partidos(BaseModel):
     id_Partido: int
     name: str
@@ -152,28 +322,21 @@ class Partidos(BaseModel):
     estado_partido: Optional[str] = "buscando_competidor"
     ganador: Optional[str] = None
     Documento_Creador_P: str
-
-    # Nuevos campos
+    creador: CreadorResponse
     reglas: Optional[str] = None
     como_llegar: Optional[str] = None
-    goles_local: int = 0  # Nuevo campo
-    goles_visitantes: int = 0  # Nuevo campo
-
+    goles_local: int = 0  
+    goles_visitantes: int = 0 
+    lugar: Optional[str] = None 
     class Config:
-        from_attributes = True  # Cambié 'orm_mode' por 'from_attributes porque 'orm_mode' no es un atributo válido en Pydantic v2.0
-
-# Esquema base para la solicitud de unirse a un partido
+        from_attributes = True  
 class SolicitudUnirseBase(BaseModel):
     id_usuario: int
     id_equipo: int
     id_partido: int
-
-# Esquema para la creación de una solicitud de unirse a un partido
 class SolicitudUnirseCreate(SolicitudUnirseBase):
     id_partido: int
-    
 
-# Esquema para una solicitud de unirse a un partido, con información adicional
 class SolicitudUnirse(SolicitudUnirseBase):
     id_solicitud: int
     estado: str
@@ -188,11 +351,56 @@ class Message(BaseModel):
     team_id: int
     sender: str
     content: str
-
-
 class ReporteUsuarioSchema(BaseModel):
     documento_reportado: str
     documento_reportante: str
     motivo: str
-    descripcion: Optional[str] = None
+    comentario: Optional[str] = None 
     fecha_reporte: datetime
+class CorreoRequest(BaseModel):
+    correo: str
+
+class RecuperarContraseñaRequest(BaseModel):
+    correo: str
+    codigo: str
+    contraseña_nueva: str
+
+class VerificarCodigoRequest(BaseModel):
+    correo: str
+    codigo: str
+
+
+class CodigoActualizacionCorreo(Base):
+    __tablename__ = "codigos_actualizacion_correo"
+    documento = Column(String(50), ForeignKey('usuarios.documento'), primary_key=True, index=True)
+    nuevo_correo = Column(String(50), nullable=False)
+    codigo = Column(String(6), nullable=False)
+    expiracion = Column(DateTime, nullable=False)
+class CorreoActualizarRequest(BaseModel):
+    documento: str
+    nuevo_correo: str
+class ConfirmarCorreoRequest(BaseModel):
+    documento: str
+    nuevo_correo: str
+    codigo: str
+
+class CorreoRegistroRequest(BaseModel):
+    correo: str
+    
+class CodigoVerificacionRequest(BaseModel):
+    correo: str
+    codigo: str
+
+
+
+class ReportePartido(BaseModel):
+    documento_reporta: str
+    id_equipo_reporta: int
+    motivo: str = Field(..., min_length=20, max_length=500)
+    id_partido_reportado: int
+    class Config:
+        orm_mode = True
+
+class PartidosPaginadosResponse(BaseModel):
+    partidos: List[PartidoFinalizadoResponse]
+    tiene_mas: bool

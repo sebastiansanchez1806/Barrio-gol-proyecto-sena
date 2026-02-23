@@ -9,9 +9,6 @@
         <div class="logo-container" @click="mostrarImagen = true">
     <img :src="team.logo" alt="Logo del equipo" class="logo" v-if="team.logo" />
 </div>
-
-
-
   
           <div class="epic-banner">
     <h1 class="epic-name">{{ team.name }}</h1>
@@ -22,7 +19,7 @@
         <div class="caja_hijo">
   <p class="miembros_style">
     Miembros <br class="numeros">
-    <span class="contador_style">{{ team.integrantes_actuales }}/{{ team.numero_integrantes }}</span>
+    <span class="contador_style">{{ team.integrantes_actuales }}</span>
   </p>
   <!-- Enlace a la galería con imagen debajo del contador de miembros -->
   <router-link
@@ -32,6 +29,9 @@
   >
     <img src="../assets/imagenes/galeria.png" alt="Galería" class="galeria-icon" />
   </router-link>
+    <div>
+    <notificaciones_equipo></notificaciones_equipo>
+  </div>
 </div>
       </header>
   <div class="nivel-container">
@@ -116,9 +116,20 @@
       <!-- Botones para abrir el submenú -->
       <section class="submenu-section">
         <button class="button" @click="openConfig">Configuración</button>
+         <button class="button" @click="openlistado">Torneos/Partidos</button>
   
       </section>
-    
+    <div v-if="mostrarOpciones" class="opciones" >
+      <div >
+        <!-- Dentro del div de la ventana emergente -->
+
+        <button class="cerrar" @click="cerrar">❌</button>
+        <button class="sub-boton" @click="verTorneos">Torneos</button>
+        <button class="sub-boton" @click="verPartidos">Partidos</button>
+        <button class="sub-boton" @click="verFinalizados">Finalizados</button>
+        
+      </div>
+    </div>
   
       <!-- Modal de Configuración -->
       <div v-if="showConfig" class="modal config-modal">
@@ -131,29 +142,28 @@
   
        <!-- Sección de chat -->
     <section class="chat-section">
-      <h2 class="vamoss2">Chat del Equipo</h2>
-      <div class="chat-box">
-        <div v-for="(message, index) in chats" :key="index" class="chat-message">
-          <div class="message-header">
-            <img :src="message.sender.profilePicture" alt="Foto de perfil" class="profile-pic" style="cursor:pointer" @click="verPerfil(message.sender.documento)"/>
-            <strong class="sender-name">{{ message.sender.nombre }}</strong>
-            <span class="timestamp">{{ message.timestamp }}</span>
-          </div>
-          <p class="message-content">{{ message.content }}</p>
-         <!-- Botón pequeño con ícono de reportar -->
-         <button class="report-icon-button" @click="abrirModalReporte(message)">
-  &#9888; <!-- Carácter Unicode para una bandera -->
-</button>
-        </div>
+  <h2 class="vamoss2">Chat del Equipo</h2>
+  <div class="chat-box">
+    <div v-for="(message, index) in chatsInvertidos" :key="index" class="chat-message">
+      <div class="message-header">
+        <img :src="message.sender.profilePicture" alt="Foto de perfil" class="profile-pic" style="cursor:pointer" @click="verPerfil(message.sender.documento)"/>
+        <strong class="sender-name">{{ message.sender.nombre }}</strong>
+        <span class="timestamp">{{ message.timestamp }}</span>
       </div>
-      <input
-        v-model="newMessage"
-        type="text"
-        placeholder="Escribe un mensaje..."
-        class="chat-input"
-      />
-      <button @click="sendMessage" class="button">Enviar</button>
-    </section>
+      <p class="message-content">{{ message.content }}</p>
+      <button class="report-icon-button" @click="abrirModalReporte(message)">
+        &#9888;
+      </button>
+    </div>
+  </div>
+  <input
+    v-model="newMessage"
+    type="text"
+    placeholder="Escribe un mensaje..."
+    class="chat-input"
+  />
+  <button @click="sendMessage" class="button">Enviar</button>
+</section>
     </div>
   </div>
   <div v-if="mostrarModalReporte" class="modal-overlay">
@@ -189,12 +199,16 @@
 import { useUsuarios } from '@/stores/usuario';
 import axios from 'axios';
 import { io } from "socket.io-client";
-
+import notificaciones_equipo from './notificaciones_equipo.vue';
 export default {
+  components: {
+    notificaciones_equipo,
+  },
   data() {
     return {
       movistore: useUsuarios(),
       chats: [],
+      mostrarOpciones: false,
       nuevoMensaje: "",
       team: {
         logo: "",
@@ -245,6 +259,10 @@ export default {
       const porcentaje = ((this.team.puntos - inicio) / (fin - inicio)) * 100;
       return Math.min(100, Math.max(0, porcentaje.toFixed(2)));
     },
+     chatsInvertidos() {
+    // Creamos una copia del array 'chats' y luego la invertimos
+    return [...this.chats].reverse();
+  },
   },
   async mounted() {
   await this.obtenerDatosEquipo();
@@ -295,6 +313,25 @@ methods: {
       console.error("❌ Error de conexión:", err.message);
     });
   },
+  openlistado() {
+      this.mostrarOpciones = !this.mostrarOpciones;
+    },
+    verPartidos() {
+    console.log("Mostrando partidos");
+    this.$router.push('/partidos_guardado');
+  },
+    verTorneos() {
+    console.log("Mostrando torneos");
+    this.$router.push('/torneo_guardado');
+  },
+    verFinalizados() {
+      // Acción para ver finalizados
+      this.$router.push('/eventos_guardado');
+      console.log("Mostrando finalizados");
+    },
+    cerrar() {
+  this.mostrarOpciones = false;
+},
     async sendMessage() {
       const team_Id = this.movistore.usuario.equipo_tiene;
       if (this.newMessage.trim() !== "") {
@@ -541,6 +578,7 @@ methods: {
 }
 .team-leader {
 max-width: 850px;
+box-shadow: white 0 0 20px;
 min-width: 800px;
 font-family: 'Arial', sans-serif;
 padding: 20px;
@@ -634,13 +672,23 @@ border: solid white;
 .logo {
   width: 100px;
   height: 100px;
-  object-fit: cover; /* rellena el espacio sin deformarse */
-  border-radius: 50%; /* círculo perfecto */
-  border: 3px solid #ffe100; /* color verde estilo pro, puedes cambiarlo */
+  object-fit: cover;
+  border-radius: 50%;
+  border: 3px solid #ffe100;
   background-color: #fff;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  box-shadow: 0 0 12px #ffe100;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15), 0 0 12px #ffe100;
+  
+  /* Transición para efectos suaves */
+  transition: transform 0.3s ease-in-out, box-shadow 0.3s ease-in-out, border-color 0.3s ease-in-out;
+  
+  /* ¡Aquí está el cambio! */
+  cursor: pointer; /* El cursor se convierte en una manita al pasar por encima */
+}
 
+.logo:hover {
+  transform: scale(1.05);
+  border-color: #DAA520;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25), 0 0 25px #FFD700;
 }
 
 
@@ -700,6 +748,7 @@ border: solid white;
 .member-item:hover {
   background-color: rgba(122, 122, 122, 0.3);
   color: black;
+  transform: scale(1.02); /* Esto agranda la caja un 5% */
 }
 
 .profile-picture {
@@ -1210,6 +1259,67 @@ textarea {
   padding: 10%;
   margin-top: 10px;
 }
+/* Fondo oscuro transparente para el modal */
+.opciones {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background-color: rgba(0, 0, 0, 0.7); /* Fondo negro con opacidad */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+}
+.cerrar {
+  position: absolute;
+  top: 10px;
+  right: 15px;
+  background: transparent;
+  border: none;
+  font-size: 22px;
+  color: #ffd700;
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+
+.cerrar:hover {
+  transform: scale(1.2);
+  color: #ffffff;
+}
+/* Contenedor blanco con borde dorado */
+.opciones > div {
+  position: relative; /* 👈 Esto es clave */
+  background-color: #fff;
+  border: 2px solid #ffd700;
+  padding: 30px;
+  border-radius: 15px;
+  box-shadow: 0 0 25px rgba(255, 215, 0, 0.4);
+  text-align: center;
+  max-width: 300px;
+}
+
+/* Botones dentro de la ventana modal */
+.sub-boton {
+  background-color: #111111; /* Negro oscuro */
+  color: #ffd700; /* Dorado */
+  padding: 12px 20px;
+  border: 2px solid #ffd700;
+  border-radius: 10px;
+  margin: 12px 0;
+  font-weight: bold;
+  font-size: 16px;
+  cursor: pointer;
+  width: 100%;
+  transition: all 0.3s ease;
+}
+
+.sub-boton:hover {
+  background-color: #ffd700; /* Dorado de fondo */
+  color: #000; /* Texto negro */
+  box-shadow: 0 0 12px #ffd700;
+}
 
 .contador_style {
   font-size: 24px;
@@ -1436,6 +1546,7 @@ overflow-wrap: break-word;
 max-width: 50vw;
 min-width: 100vw;
 font-family: 'Arial', sans-serif;
+box-shadow: white 0 0 20px;
 padding: 1rem;
 background-image: url("../assets/imagenes/cancha.jpg"); 
 background-repeat: no-repeat;
@@ -1445,6 +1556,7 @@ border-radius: 10px;
 color: black;
 z-index:-6; /* Desenfoque de la imagen */
 border: solid white;
+box-shadow: white 0 0 20px;
 }
 
 
@@ -1636,6 +1748,7 @@ box-shadow: 0 0 12px #ffe100;
 .team-leader {
 max-width: 50vw;
 min-width: 100vw;
+box-shadow: white 0 0 20px;
 font-family: 'Arial', sans-serif;
 padding: 1rem;
 background-image: url("../assets/imagenes/cancha.jpg"); 
@@ -1836,6 +1949,7 @@ box-shadow: 0 0 12px #ffe100;
 max-width: 50vw;
 min-width: 100vw;
 font-family: 'Arial', sans-serif;
+box-shadow: white 0 0 20px;
 padding: 1rem;
 background-image: url("../assets/imagenes/cancha.jpg"); 
 background-repeat: no-repeat;
@@ -2030,6 +2144,7 @@ box-shadow: 0 0 12px #ffe100;
 @media (min-width: 769px) and (max-width: 900px) {
 .team-leader {
 max-width: 50vw;
+box-shadow: white 0 0 20px;
 min-width: 100vw;
 font-family: 'Arial', sans-serif;
 padding: 1rem;

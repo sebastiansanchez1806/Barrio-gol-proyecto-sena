@@ -1,24 +1,33 @@
 <template>
   <div id="root">
-  <div class="caja_principal5">
-    <header>
-<Principal></Principal>
-    </header>
-  </div>
-</div>
-<routerView></routerView>
-</template>
-<script setup>
+    <div class="caja_principal5">
+      <Principal></Principal>
+    </div>
 
+    <router-view v-slot="{ Component }">
+      <KeepAlive :include="['PartidosCreados']">
+        <component :is="Component" />
+      </KeepAlive>
+    </router-view>
+  </div>
+</template>
+
+<script setup>
 import Principal from './components/Principal.vue';
 import 'leaflet/dist/leaflet.css';
 import { useUsuarios } from './stores/usuario';
-const movieStore=useUsuarios();
+
+// Inicialización de tu store
+const movieStore = useUsuarios(); 
+
+// No se requiere código adicional aquí. La lógica de navegación 
+// y persistencia ocurre en el template y en Partidos_creado.vue.
 
 </script>
 
 <style>
 /* Estilo para el body */
+
 body {
   
 background: 
@@ -51,7 +60,4 @@ margin: 0;
 
 }
 
-
-
 </style>
-

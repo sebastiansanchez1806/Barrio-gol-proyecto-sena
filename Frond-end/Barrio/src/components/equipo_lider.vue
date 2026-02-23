@@ -1,2095 +1,1676 @@
 <template>
-<div class="padre">
-  <div v-if="mostrarImagen" class="modal-overlay" @click.self="mostrarImagen = false">
-  <img :src="team.logo" alt="Logo ampliado" class="logo-modal" />
-</div>
-  <div class="team-leader">
-    <!-- Encabezado: Logo y nombre del equipo -->
-    <header class="header">
-      <div class="logo-container" @click="mostrarImagen = true">
-      <img :src="team.logo" alt="Logo del equipo" class="logo" v-if="team.logo" />
-</div>
-
-
-        <div class="epic-banner">
-  <h1 class="epic-name">{{ team.name }}</h1>
-          <p class="description">{{ team.description }}</p>
-
-
-
-
-      </div> <!-- Descripción debajo del nombre -->
-      <div class="caja_hijo">
-  <p class="miembros_style">
-    Miembros <br class="numeros">
-    <span class="contador_style">{{ team.integrantes_actuales }}/{{ team.numero_integrantes }}</span>
-  </p>
-  <!-- Enlace a la galería con imagen debajo del contador de miembros -->
-  <router-link
-    :to="{ name: 'galeria' }"
-    class="galeria-link-btn"
-    title="Ver galería"
-  >
-    <img src="../assets/imagenes/galeria.png" alt="Galería" class="galeria-icon" />
-  </router-link>
-</div>
-    </header>
-<div class="nivel-container">
-  <h2 class="nivel-titulo">Nivel: {{ nivel }}</h2>
-
-  <div class="barra-progreso">
-    <div
-      class="progreso"
-      :style="{ width: progreso + '%' }"
-    ></div>
-  </div>
-
-  <p class="nivel-detalle">
-    Puntos: {{ team.puntos }} / {{ siguienteNivel || '∞' }}
-  </p>
-</div>
-    <!-- Lista de integrantes -->
-    <section class="members-section">
-  <h2 class="name2">Integrantes:</h2>
-
-  <!-- Mostrar el líder del equipo -->
-  <div class="leader-section">
-    <h3 class="name">Líder:</h3>
-    <ul class="members-list2">
-      <li class="member-item2 leader" v-if="team.leader && team.leader.name">
-        <div class="member-info">
-          <img :src="getImagenUrl(team.leader.profilePicture)" alt="Foto de perfil" class="profile-picture" />
-          <span class="nombre2">{{ team.leader.name }}</span>
-          <span class="role">(Tu)</span>
-          <p class="details">
-            Fecha de Nacimiento: {{ team.leader.fecha_nacimiento || "Sin Fecha De Nacimiento" }}
-          </p>
-        </div>
-      </li>
-    </ul>
-  </div>
-
-  <!-- Mostrar los miembros del equipo -->
-  <div class="members-list-section">
-    <h3 class="name">Miembros de "{{ team.name }}"</h3>
-    <ul class="members-list">
-      <li
-        v-for="(member, index) in team.members"
-        :key="index"
-        class="member-item"
-        @click="openMemberMenu(member)"
-      >
-        <div class="member-info">
-          <img :src="getImagenUrl(member.profilePicture)" class="profile-picture" />
-          <span class="nombre2">{{ member.name }}</span>
-          <span class="role">({{ member.role }})</span>
-          <p class="details">
-            Fecha de Nacimiento: {{ member.fecha_nacimiento || "Sin Fecha De Nacimiento" }}
-          </p>
-        </div>
-      </li>
-    </ul>
-  </div>
-</section>
-
-
-    <!-- Modal para editar integrante -->
-    <div v-if="showMemberMenu" class="modal">
-      <div class="modal-content3">
-        <h3 class="edit">Opciones para {{ selectedMember.name }}</h3>
-        <button @click="verUsuario(selectedMember.documento)" class="button_info-btn2">ver perfil</button>
-        <button id="espacio" class="button_danger"
-  @click="confirmExpel(selectedMember.documento, selectedMember.name)"
-  v-if="!selectedMember.isLeader"
->
-  Expulsar
-</button>
-
-
-        <button id="espacio"  class="button_close" @click="closeMemberMenu">Cerrar</button>
-      </div>
+  <div class="padre">
+    <div v-if="isLoading" class="loading-overlay">
+      <div class="spinner"></div>
+      <p class="loading-text">Cargando...</p>
+    </div>
+    <div v-if="mostrarImagen" class="modal-overlay" @click.self="mostrarImagen = false">
+      <img :src="team.logo" alt="Logo ampliado" class="logo-modal" />
     </div>
 
-    <!-- Botones para abrir el submenú -->
-    <section class="submenu-section">
-      <button class="button" @click="openBuzon">Buzón</button>
-      <button class="button" @click="openConfig">Configuración</button>
-      
-      
-    </section>
-
-    
-    
-    <!-- Modal de Buzón -->
-    <div v-if="showBuzon" class="modal buzón-modal">
-  <div id="caja" class="modal-content2 buzón-content">
-    <h3>Buzón de Solicitudes</h3>
-    <ul class="request-list">
-      <li v-for="(solicitud, index) in team.requests" :key="index" class="request-item">
-        <div class="vertical">
-          <img :src="getImagenUrl(solicitud.picture)" alt="Foto de perfil" class="profile-pic" />
-          <span class="letra2p">{{ solicitud.name }}</span>
-        </div>
-        <div class="request-actions">
-          <button @click="verUsuario(solicitud.documento)" class="button_info-btn">Ver perfil</button>
-          <button @click="acceptRequest(solicitud)" class="button_accept-btn">Aceptar</button>
-          <button @click="rejectRequest(solicitud)" class="button_reject-btn">Rechazar</button>
-        </div>
-      </li>
-    </ul>
-    <button class="button_close" @click="closeBuzon">Cerrar</button>
-    </div>
-  </div>
-
-    <!-- Modal de Configuración -->
-    <div v-if="showConfig" class="modal config-modal">    
-      <div class="modal-content6 config-content">
-        
-        <h3 class="confi">Configuración</h3>
-        <div class="descripcion_actualizar">
-        <label class="confi2" for="newLogo">Actualizar logo:</label>
-        <input type="file" id="newLogo" @change="updateLogo" class="file-input"/>
-        <div v-if="team.logo" class="preview-logo">
-  <img :src="team.logo" alt="Vista previa del logo" class="logo-preview" />
-</div>
-      </div>
-        <div class="descripcion_actualizar">
-        <label class="confi2" for="newDescription">Actualizar Descripción</label>
-        <textarea id="newDescription" v-model="newDescription" rows="4" class="textarea"></textarea>
-      </div>
-        <button id="espacio" @click="updateTeam" class="button2">Guardar Cambios</button>
-        <button id="espacio"class="button_danger" @click="deleteTeam">Eliminar Equipo</button>
-        <button id="espacio" class="button_close" @click="closeConfig">Cerrar</button>
-      </div>
-    </div>
-
-    <!-- Sección de chat -->
-    <section class="chat-section">
-      <h2 class="vamoss2">Chat del Equipo</h2>
-      <div class="chat-box">
-        <div v-for="(message, index) in chats" :key="index" class="chat-message">
-          <div class="message-header">
-            <img :src="message.sender.profilePicture" alt="Foto de perfil" class="profile-pic" style="cursor:pointer" @click="verPerfil(message.sender.documento)"/>
-            <strong class="sender-name">{{ message.sender.nombre }}</strong>
-            <span class="timestamp">{{ message.timestamp }}</span>
+    <div v-if="showDeleteModal" class="delete-modal-overlay" @click.self="showDeleteModal = false">
+      <div class="delete-modal expulsion-modal">
+        <button class="modal-close-btn" @click="showDeleteModal = false">✕</button>
+        <div class="delete-modal-content">
+          <div class="tarjeta-roja">
+            <span class="tarjeta-text">EXPULSIÓN</span>
           </div>
-          <p class="message-content">{{ message.content }}</p>
-         <!-- Botón pequeño con ícono de reportar -->
-         <button class="report-icon-button" @click="abrirModalReporte(message)">
-  &#9888; <!-- Carácter Unicode para una bandera -->
-</button>
+          <img :src="getImagenUrl(memberToDelete.profilePicture)" alt="Foto de perfil" class="delete-modal-image expulsion-image" />
+          <h2 class="expulsion-player-name">{{ memberToDelete.name }}</h2>
+          <p class="expulsion-confirmation-text">SERÁ EXPULSADO DEL EQUIPO</p>
+          <p class="expulsion-warning">Esta acción no se puede deshacer</p>
+          <div class="delete-modal-actions expulsion-actions">
+            <button class="btn-cancel btn-cancel-expulsion" @click="showDeleteModal = false">Cancelar</button>
+            <button class="btn-confirm-delete btn-confirm-expulsion" @click="confirmExpelAction">Expulsar del Equipo</button>
+          </div>
         </div>
       </div>
-      <input
-        v-model="newMessage"
-        type="text"
-        placeholder="Escribe un mensaje..."
-        class="chat-input"
-      />
-      <button @click="sendMessage" class="button">Enviar</button>
-    </section>
-  </div>
-</div>
-<div v-if="mostrarModalReporte" class="modal-overlay">
-  <div class="modal-content4">
-    <h3 class="modal-title">Reportar Mensaje</h3>
-    
-    <p class="modal-text">
-      <strong>Mensaje:</strong> {{ mensajeSeleccionado.content }}
-    </p>
+    </div>
 
-    <label for="motivo" class="modal-label">Motivo:</label>
-    <select v-model="motivoReporte" id="motivo" class="modal-select">
-      <option disabled value="">Selecciona un motivo</option>
-      <option>Contenido ofensivo</option>
-      <option>Spam</option>
-      <option>Comportamiento inapropiado</option>
-      <option>Otro</option>
-    </select>
+    <div class="team-leader">
+      <header class="header">
+        <div class="header-top">
+          <div class="logo-container" @click="mostrarImagen = true">
+            <img :src="team.logo" alt="Logo del equipo" class="logo" v-if="team.logo" />
+          </div>
 
-    <label for="comentario" class="modal-label">Comentario:</label>
-    <textarea v-model="comentarioReporte" id="comentario" rows="4" class="modal-textarea" placeholder="Escribe un comentario..."></textarea>
+          <div class="epic-banner">
+            <h1 class="epic-name">{{ team.name }}</h1>
+            <p class="description">{{ team.description }}</p>
+            <strong>{{ usuarioStore.usuario.nombreUsuario }}</strong>, eres 
+              <span :class="usuarioStore.usuario.esLider ? 'role-leader' : 'role-member'">
+                {{ usuarioStore.usuario.esLider ? 'Capitán' : 'Jugador' }}
+              </span> 
+            
+          </div>
+        </div>
 
-    <div class="modal-buttons">
-      <button @click="enviarReporte" class="modal-button modal-button-send">Enviar Reporte</button>
-      <button @click="cerrarModalReporte" class="modal-button modal-button-cancel">Cancelar</button>
+        <div class="header-controls">
+          <div class="miembros-info">
+            <span class="miembros-label">Jugadores</span>
+            <span class="miembros-count">{{ team.numeropeople }}</span>
+          </div>
+
+          <div class="header-icons">
+            <button v-if="usuarioStore.usuario.esLider" class="btn-buzon" @click="openBuzon" :class="{ 'has-requests': team.requests.length > 0 }">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+              </svg>
+              <span class="btn-label">Buzón</span>
+              <span v-if="team.requests.length > 0" class="badge-buzon">{{ team.requests.length }}</span>
+            </button>
+
+            <router-link :to="{ name: 'galeria' }" class="btn-galeria" title="Ver galería">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                <polyline points="21 15 16 10 5 21"></polyline>
+              </svg>
+            </router-link>
+
+            <div class="btn-notifications">
+              <notificaciones_equipo></notificaciones_equipo>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div class="nivel-container">
+        <h2 class="nivel-titulo">Nivel {{ nivel }}</h2>
+        <div class="barra-progreso">
+          <div class="progreso" :style="{ width: progreso + '%' }"></div>
+        </div>
+        <p class="nivel-detalle">
+          {{ team.puntos }} / {{ siguienteNivel || '∞' }} puntos
+        </p>
+      </div>
+
+      <section class="members-section">
+        <h2 class="section-title">Plantilla</h2>
+
+        <div class="leader-section">
+          <h3 class="subsection-title">⚽ Capitán</h3>
+          <ul class="members-list-leader">
+            <li class="member-item-leader" v-if="team.leader && team.leader.name" @click="verUsuario(team.leader.document)">
+              <img :src="getImagenUrl(team.leader.profilePicture)" alt="Foto de perfil" class="profile-picture" />
+              <div class="member-details">
+                <span class="member-name">
+                  {{ team.leader.name }}
+                  <span v-if="team.leader.document === usuarioStore.usuario.documento" class="badge-tu">(Tú)</span>
+                </span>
+                <span class="member-role">Capitán del Equipo</span>
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <div class="members-list-section">
+          <h3 class="subsection-title">⚽ Jugadores</h3>
+          <ul class="members-list">
+            <li v-for="(member, index) in jugadoresVisibles" :key="index" class="member-item" @click="handleMemberClick(member, $event)">
+              <img :src="getImagenUrl(member.profilePicture)" alt="Foto de perfil" class="profile-picture" />
+              <div class="member-details">
+                <span class="member-name">
+                  {{ member.name }}
+                  <span v-if="member.documento === usuarioStore.usuario.documento" class="badge-tu">(Tú)</span>
+                </span>
+                <span class="member-role">Jugador</span>
+              </div>
+              <button v-if="usuarioStore.usuario.esLider" class="btn-expulsar" @click.stop="showDeleteModalForMember(member)" title="Expulsar jugador">
+                ✕
+              </button>
+            </li>
+          </ul>
+
+          <div v-if="miembrosOrdenados.length > 3" class="ver-mas-section">
+            <button v-if="!mostrarTodos" class="btn-ver-mas" @click="mostrarTodos = true">
+              Ver más ({{ miembrosOrdenados.length - 3 }} más)
+            </button>
+            <button v-else class="btn-ver-menos" @click="mostrarTodos = false">
+              Ver menos
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="submenu-section">
+        <button v-if="usuarioStore.usuario.equipo_tiene" class="btn-principal btn-config" @click="goToConfiguracionEquipo">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="1"></circle>
+            <path d="M12 1v6m0 6v6M4.22 4.22l4.24 4.24m0 5.08l4.24 4.24M1 12h6m6 0h6M4.22 19.78l4.24-4.24m5.08 0l4.24-4.24"></path>
+          </svg>
+          Configuración
+        </button>
+
+        <button class="btn-principal btn-torneos" @click="openlistado">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="12 2 15.09 10.26 24 12.52 17.77 18.91 19.16 28 12 23.77 4.84 28 6.23 18.91 0 12.52 8.91 10.26 12 2"></polygon>
+          </svg>
+          Ver Eventos
+        </button>
+
+        <button class="btn-principal btn-convocatorias" @click="goToConvocatorias">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+            <polyline points="22,6 12,13 2,6"></polyline>
+          </svg>
+          Convocatorias
+        </button>
+      </section>
+
+      <div v-if="showBuzon" class="modal buzón-modal">
+        <div class="modal-content buzón-content">
+          <div class="modal-header">
+            <h3>Buzón de Solicitudes</h3>
+            <button class="btn-modal-close" @click="closeBuzon">✕</button>
+          </div>
+          
+          <p v-if="team.requests.length === 0" class="sin-solicitudes">
+            <svg class="icon-empty" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"></path>
+            </svg>
+            Equipo sin solicitudes pendientes
+          </p>
+
+          <ul v-else class="request-list">
+            <li v-for="(solicitud, index) in team.requests" :key="index" class="request-item" @click="verUsuario(solicitud.documento)">
+              <div class="request-user">
+                <img :src="getImagenUrl(solicitud.picture)" alt="Foto de perfil" class="profile-pic" />
+                <span class="user-name">{{ solicitud.name.split(' ')[0] }}</span>
+              </div>
+              <div class="request-actions">
+                <button @click.stop="confirmAccept(solicitud)" class="btn-accept">Aceptar</button>
+                <button @click.stop="confirmReject(solicitud)" class="btn-reject">Rechazar</button>
+              </div>
+            </li>
+          </ul>
+
+          <button class="btn-modal-close-bottom" @click="closeBuzon">Cerrar</button>
+        </div>
+      </div>
+
+      <div v-if="mostrarOpciones" class="opciones-modal">
+        <div class="opciones-content">
+          <button class="cerrar" @click="cerrar">✕</button>
+          <h3>Selecciona una opción</h3>
+          <button class="opcion-btn btn-torneos-modal" @click="verTorneos">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="12 2 15.09 10.26 24 12.52 17.77 18.91 19.16 28 12 23.77 4.84 28 6.23 18.91 0 12.52 8.91 10.26 12 2"></polygon>
+            </svg>
+            Torneos
+          </button>
+          <button class="opcion-btn btn-partidos-modal" @click="verPartidos">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+              <line x1="9" y1="9" x2="15" y2="9"></line>
+              <line x1="9" y1="15" x2="15" y2="15"></line>
+            </svg>
+            Partidos
+          </button>
+          <button class="opcion-btn btn-finalizados-modal" @click="verFinalizados">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="22 12 18 12 15 20 9 4 6 12 2 12"></polyline>
+            </svg>
+            Finalizados
+          </button>
+        </div>
+      </div>
+
+      <chat_equipo :team-id="team.id" />
     </div>
   </div>
-</div>
-
 </template>
 
 <script>
+import notificaciones_equipo from './notificaciones_equipo.vue';
 import { useUsuarios } from '@/stores/usuario';
 import axios from 'axios';
 import Swal from 'sweetalert2';
 import { io } from "socket.io-client";
+import Chat_equipo from './chat_equipo.vue';
 
 export default {
   components: {
-    useUsuarios,
+    notificaciones_equipo,
+    Chat_equipo
   },
   data() {
     return {
-      chats : [],
       solicitudes: [],
+      mostrarOpciones: false,
+      mostrarTodos: false,
       pollingInterval: null,
-      nuevoMensaje: "",
       team: {
+        id: 0,
         logo: "",
         name: "",
         description: "",
         numero_integrantes: 0,
         integrantes_actuales: 0,
         members: [],
-        leader: {}, 
-        requests: [
-        ],
+        leader: {},
+        requests: [],
         tournaments: [],
-        puntos: 300, // Puntos del equipo
-      nivel: 1,  // Nivel del equipo
+        puntos: 300,
+        nivel: 1,
+        numeropeople: 0,
       },
-      mostrarModalReporte: false,
-      mensajeSeleccionado: null,
-      motivoReporte: "",
-      comentarioReporte: "",
-      selectedMember: null,
-      showMemberMenu: false,
       showBuzon: false,
-      showConfig: false,
-      newMessage: "",
-      newDescription: "",
       mostrarImagen: false,
-
+      showDeleteModal: false,
+      memberToDelete: {},
+      socket: null,
+      usuarioStore: useUsuarios(),
+      isLoading: false, 
     };
   },
 
-  
   computed: {
-  nivel() {
-    if (!this.team.puntos || this.team.puntos < 500) return 1; // Si no tiene puntos o tiene menos de 500, está en nivel 1
-    if (this.team.puntos < 2000) return 2; // Entre 500 y 1999, nivel 2
-    if (this.team.puntos < 5000) return 3; // Entre 2000 y 4999, nivel 3
-    return 4; // 5000 o más, nivel 4
-  },
-  siguienteNivel() {
-    if (this.nivel === 1) return 500; // Próximo nivel para nivel 1
-    if (this.nivel === 2) return 2000; // Próximo nivel para nivel 2
-    if (this.nivel === 3) return 5000; // Próximo nivel para nivel 3
-    return null; // Nivel máximo alcanzado
-  },
-  progreso() {
-    if (!this.siguienteNivel) return 100; // Si no hay siguiente nivel, progreso completo
-
-    const niveles = [0, 500, 2000, 5000];
-    const inicio = niveles[this.nivel - 1];
-    const fin = this.siguienteNivel;
-    const porcentaje = ((this.team.puntos - inicio) / (fin - inicio)) * 100;
-
-    return Math.min(100, Math.max(0, porcentaje.toFixed(2)));
-  },
-},
-
-  async mounted() { 
-  await this.obtenerLiderEquipo();
-  await this.obtenerDatosEquipo();
-  await this.obtenerCantidadIntegrantes();
-  await this.viewMessages();
-  await this.requests();
-  this.conectarSocket(); // Llamar a la conexión WebSocket
-
-  const movistore = useUsuarios();
-  const team_Id = movistore.usuario.equipo_tiene;
-  
-  this.socket = io("http://localhost:8000");
-  
-  // Unirse a la sala del equipo
-  this.socket.emit("joinRoom", team_Id);
-
-  
-  // Escuchar nuevos mensajes y agregarlos en tiempo real
-  this.socket.on("nuevoMensaje", (message) => {
-  console.log("📩 Nuevo mensaje recibido:", message);
-  this.chats.push({
-    sender: {
-      nombre: message.sender.nombre,
-      profilePicture: this.getImagenUrl(message.sender.imagen),
+    nivel() {
+      if (!this.team.puntos || this.team.puntos < 500) return 1;
+      if (this.team.puntos < 2000) return 2;
+      if (this.team.puntos < 5000) return 3;
+      return 4;
     },
-    content: message.content,
-    timestamp: message.timestamp,
-  });
-});
+    siguienteNivel() {
+      if (this.nivel === 1) return 500;
+      if (this.nivel === 2) return 2000;
+      if (this.nivel === 3) return 5000;
+      return null;
+    },
+    progreso() {
+      if (!this.siguienteNivel) return 100;
+      const niveles = [0, 500, 2000, 5000];
+      const inicio = niveles[this.nivel - 1];
+      const fin = this.siguienteNivel;
+      const porcentaje = ((this.team.puntos - inicio) / (fin - inicio)) * 100;
+      return Math.min(100, Math.max(0, porcentaje.toFixed(2)));
+    },
+    miembrosOrdenados() {
+      const miembros = [...this.team.members]; 
+      const miDocumento = this.usuarioStore.usuario.documento;
+      const esLider = this.usuarioStore.usuario.esLider;
 
+      if (esLider) {
+        return miembros;
+      }
+      
+      const indiceUsuario = miembros.findIndex(m => m.documento === miDocumento);
 
-this.pollingInterval = setInterval(this.fetchSolicitudesPendientes, 3000);
+      if (indiceUsuario !== -1) {
+        const usuarioActual = miembros.splice(indiceUsuario, 1)[0];
+        miembros.unshift(usuarioActual);
+      }
+      
+      return miembros;
+    },
+    jugadoresVisibles() {
+      if (this.mostrarTodos) {
+        return this.miembrosOrdenados;
+      }
+      return this.miembrosOrdenados.slice(0, 3);
+    }
+  },
+
+  async mounted() {
+    await this.obtenerLiderEquipo();
+    await this.obtenerDatosEquipo();
+    await this.obtenerCantidadIntegrantes();
+    await this.requests();
+    this.conectarSocketExpulsion();
+    this.pollingInterval = setInterval(this.fetchSolicitudesPendientes, 3000);
   },
 
   unmounted() {
     clearInterval(this.pollingInterval);
+    if (this.socket) {
+      this.socket.disconnect();
+    }
+  },
 
-},
+  methods: {
+    goToConfiguracionEquipo() {
+      this.$router.push({ name: 'configuracion_equipo' });
+    },
 
-methods: {
-  async fetchSolicitudesPendientes() {
+    goToConvocatorias() {
+      this.$router.push('/videos');
+    },
+    
+    async fetchSolicitudesPendientes() {
       const movistore = useUsuarios();
       const idEquipo = movistore.usuario.equipo_tiene;
-
+      if (!idEquipo) return; 
       try {
         const response = await axios.get(`http://localhost:8000/equipos/${idEquipo}/solicitudes_pendientes`);
-    console.log("Solicitudes pendientes recibidas:", response.data.solicitudes);
-    this.team.requests = response.data.solicitudes.map(solicitud => ({
-      id_solicitud: solicitud.id_solicitud,
-      documento: solicitud.documento_usuario,
-      name: solicitud.nombre_usuario,
-      picture: solicitud.logo_usuario || 'default.png',
-      fecha: solicitud.fecha_solicitud,
-    }));
+        this.team.requests = response.data.solicitudes.map(solicitud => ({
+          id_solicitud: solicitud.id_solicitud,
+          documento: solicitud.documento_usuario,
+          name: solicitud.nombre_usuario,
+          picture: solicitud.logo_usuario || 'default.png',
+          fecha: solicitud.fecha_solicitud,
+        }));
       } catch (error) {
         console.error("Error al obtener las solicitudes pendientes:", error.response?.data || error.message);
       }
     },
 
-    async aceptarSolicitud(idSolicitud) {
-  try {
-    const response = await axios.post(`http://localhost:8000/solicitudes_ingreso/${idSolicitud}/aceptar`);
-    Swal.fire("¡Éxito!", response.data.mensaje, "success");
-        await this.fetchSolicitudesPendientes();
-  } catch (error) {
-    console.error("Error al aceptar la solicitud:", error);
-    Swal.fire("Error", error.response?.data?.detail || "No se pudo aceptar la solicitud.", "error");
-  }
-},
+    openlistado() {
+      this.mostrarOpciones = !this.mostrarOpciones;
+    },
 
+    verPartidos() {
+      this.$router.push('/partidos_guardado');
+    },
 
+    verTorneos() {
+      this.$router.push('/torneo_guardado');
+    },
 
+    verFinalizados() {
+      this.$router.push('/eventos_guardado');
+    },
 
-  async sendMessage() {
-    const movistore = useUsuarios();
-    const team_Id = movistore.usuario.equipo_tiene;
+    cerrar() {
+      this.mostrarOpciones = false;
+    },
 
-    if (this.newMessage.trim() !== "") {
-      const messageData = {
-        team_id: team_Id,
-        sender: movistore.usuario.documento,
-        content: this.newMessage,
-      };
+    conectarSocketExpulsion() {
+      this.socket = io("http://localhost:8000", {
+        path: "/socket.io/",
+        transports: ["websocket", "polling"],
+      });
 
-      try {
-        // Enviar el mensaje a la base de datos
-        await axios.post("http://localhost:8000/chat/send", messageData);
+      this.socket.on("connect", () => {
+        console.log("🔗 Conectado al WebSocket con ID:", this.socket.id);
+      });
 
-        // Emitir el mensaje por WebSocket
-        this.socket.emit("sendMessage", messageData);
+      this.socket.on("connect_error", (err) => {
+        console.error("❌ Error de conexión:", err.message);
+      });
+    }, 
 
-        this.newMessage = "";
-      } catch (error) {
-        console.error("❌ Error al enviar el mensaje:", error);
-      }
-    }
-  },
-
-  async viewMessages() {
-    const movistore = useUsuarios();
-    const team_Id = movistore.usuario.equipo_tiene;
-
-    try {
-      // Obtener mensajes desde la base de datos
-      const response = await axios.get(`http://localhost:8000/chat/${team_Id}`);
-      this.chats = response.data.messages.map((message) => ({
-        sender: {
-          nombre: message.sender.nombre,
-          profilePicture: this.getImagenUrl(message.sender.imagen),
-          documento: message.sender.documento,
-        },
-        content: message.content,
-        timestamp: message.timestamp,
-      }));
-    } catch (error) {
-      console.error("❌ Error al obtener los mensajes:", error);
-    }
-  },
-
-  conectarSocket() {
-    this.socket = io("http://localhost:8000", {
-      path: "/socket.io/",
-      transports: ["websocket", "polling"],
-    });
-
-    // Escuchar el evento de expulsión
-  this.socket.on("expulsion", (data) => {
-    console.log("Evento de expulsión recibido:", data);
-    alert(data.mensaje);
-
-    // Actualizar el estado del usuario para mostrar la vista de "Unirse a un equipo"
-    this.usuario.equipo_tiene = 0;
-  });
-
-    this.socket.on("connect", () => {
-      console.log("🔗 Conectado al WebSocket con ID:", this.socket.id);
-    });
-
-    this.socket.on("nuevoMensaje", (message) => {
-      console.log("📩 Nuevo mensaje recibido:", message);
-
-      // Verificar si el mensaje ya existe para evitar duplicados
-      const exists = this.chats.some(
-        (chat) => chat.timestamp === message.timestamp && chat.content === message.content
-      );
-
-      if (!exists) {
-        this.chats.push({
-          sender: {
-            nombre: message.sender.nombre,
-            profilePicture: this.getImagenUrl(message.sender.imagen),
-          },
-          content: message.content,
-          timestamp: message.timestamp,
-        });
-      }
-    });
-
-    this.socket.on("connect_error", (err) => {
-      console.error("❌ Error de conexión:", err.message);
-    });
-  },
-
-  
-  
     getImagenUrl(path) {
-    return path ? `http://127.0.0.1:8000/${path}` : '';
-  },
+      return path ? `http://127.0.0.1:8000/${path}` : '';
+    },
+
     async obtenerLiderEquipo() {
       try {
         const movistore = useUsuarios();
         if (!movistore.usuario.equipo_tiene) return;
-
         const response = await axios.get(`http://127.0.0.1:8000/equipos/${movistore.usuario.equipo_tiene}/lider`);
-        
         this.team.leader = {
           name: response.data.lider.nombre,
           document: response.data.lider.documento,
           email: response.data.lider.correo,
           phone: response.data.lider.telefono,
           profilePicture: response.data.lider.imagen,
-          fecha_nacimiento : response.data.lider.fecha_nacimiento,
+          fecha_nacimiento: response.data.lider.fecha_nacimiento,
           role: "Líder",
         };
-
       } catch (error) {
         console.error("Error al obtener datos del líder del equipo:", error);
       }
     },
 
     async obtenerCantidadIntegrantes() {
-  try {
-    const movistore = useUsuarios();
-    const response = await axios.get(`http://127.0.0.1:8000/equipos/${movistore.usuario.equipo_tiene}/integrantes`);
-    
-    this.team.integrantes_actuales = response.data; // Aquí guardamos la cantidad actual
-    console.log("Cantidad de integrantes actualizada:", this.team.integrantes_actuales); // Agrega este log
-  } catch (error) {
-    console.error("Error al obtener cantidad de integrantes:", error);
-    this.team.integrantes_actuales = 0;
-  }
-},
-
-  
-
-async obtenerDatosEquipo() {
-  try {
-    const movistore = useUsuarios();
-    const response = await axios.get(`http://127.0.0.1:8000/equipos/${movistore.usuario.equipo_tiene}/detalle/`);
-    const liderDocumento = response.data.equipo.lider_documento;
-
-    this.team = {
-      ...this.team, // Mantiene el líder cargado por obtenerLiderEquipo
-      logo: `http://127.0.0.1:8000/${response.data.equipo.logo}`,
-      name: response.data.equipo.nombre,
-      description: response.data.equipo.descripcion,
-      numero_integrantes: response.data.equipo.numero_integrantes,
-      integrantes_actuales: 0,
-      puntos: response.data.equipo.puntos,
-nivel: response.data.equipo.nivel,
-      // NO toques leader aquí
-      members: response.data.miembros
-        .filter(m => m.documento !== liderDocumento)
-        .map(m => ({
-          documento: m.documento,
-          name: m.nombre,
-          role: "Miembro",
-          profilePicture: m.imagen,
-          fecha_nacimiento: m.fecha_nacimiento,
-        })),
-      tournaments: ["Torneo A", "Torneo B"],
-      chat: [],
-    };
-  } catch (error) {
-    console.error("Error al obtener datos del equipo:", error);
-  }
-},
-
-
-    openMemberMenu(member) {
-      this.selectedMember = member;
-      this.showMemberMenu = true;
-    },
-    closeMemberMenu() {
-      this.showMemberMenu = false;
-      this.selectedMember = null;
+      try {
+        const movistore = useUsuarios();
+        if (!movistore.usuario.equipo_tiene) return;
+        const response = await axios.get(`http://127.0.0.1:8000/equipos/${movistore.usuario.equipo_tiene}/integrantes`);
+        this.team.integrantes_actuales = response.data;
+      } catch (error) {
+        console.error("Error al obtener cantidad de integrantes:", error);
+        this.team.integrantes_actuales = 0;
+      }
     },
 
+    async obtenerDatosEquipo() {
+      try {
+        const movistore = useUsuarios();
+        if (!movistore.usuario.equipo_tiene) return;
+        const response = await axios.get(`http://127.0.0.1:8000/equipos/${movistore.usuario.equipo_tiene}/detalle/`);
+        const liderDocumento = response.data.equipo.lider_documento;
+        this.team = {
+          ...this.team,
+          id: movistore.usuario.equipo_tiene,
+          logo: `http://127.0.0.1:8000/${response.data.equipo.logo}`,
+          name: response.data.equipo.nombre,
+          description: response.data.equipo.descripcion,
+          numero_integrantes: response.data.equipo.numero_integrantes,
+          integrantes_actuales: 0,
+          numeropeople: response.data.equipo.numeropeople,
+          puntos: response.data.equipo.puntos,
+          nivel: response.data.equipo.nivel,
+          members: response.data.miembros
+            .filter(m => m.documento !== liderDocumento)
+            .map(m => ({
+              documento: m.documento,
+              name: m.nombre,
+              role: "Miembro",
+              profilePicture: m.imagen,
+              fecha_nacimiento: m.fecha_nacimiento,
+            })),
+          tournaments: ["Torneo A", "Torneo B"], 
+        };
+      } catch (error) {
+        console.error("Error al obtener datos del equipo:", error);
+      }
+    },
 
-    async confirmExpel(documento, nombre) {
-  const movistore = useUsuarios();
+    handleMemberClick(member, event) {
+      if (event.target.closest('.btn-expulsar')) {
+        return;
+      }
+      this.verUsuario(member.documento);
+    },
 
-  if (!movistore.usuario.equipo_tiene) {
-    console.error("Error: No hay equipo seleccionado.");
-    alert("No tienes un equipo asignado.");
-    return;
-  }
-
-  if (!documento) {
-    console.error("Error: El documento del miembro es inválido.", documento);
-    alert("Error al expulsar: el documento es inválido.");
-    return;
-  }
-
-  if (confirm(`¿Estás seguro de expulsar a ${nombre}?`)) {
-    try {
-      const id_team = movistore.usuario.equipo_tiene;
-
-      // Realizar la solicitud al backend
-      const response = await axios.post(
-        `http://127.0.0.1:8000/equipos/${id_team}/expulsar/${documento}`
-      );
-
-      console.log("Respuesta del servidor:", response.data);
-
-      // ✅ Actualizar la lista de miembros
-      this.team.members = this.team.members.filter(m => m.documento !== documento);
-
-      this.closeMemberMenu();
-      alert(`${nombre} ha sido expulsado del equipo.`);
-    } catch (error) {
-      console.error("Error al expulsar:", error.response ? error.response.data : error);
-      alert(error.response?.data?.detail || "Hubo un error al expulsar al miembro.");
-    }
-  }
-},
-
-async acceptRequest(solicitud) {
-    try {
-        const response = await fetch(`http://localhost:8000/solicitudes_ingreso/${solicitud.id_solicitud}/aceptar`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({})
+    showDeleteModalForMember(member) {
+      if (member.documento === this.usuarioStore.usuario.documento) {
+        Swal.fire({
+          icon: 'warning',
+          title: 'Atención',
+          text: 'Para abandonar el equipo, usa la opción en Configuración.',
+          background: '#1c1c1c',
+          color: '#fff',
+          confirmButtonColor: '#ffd700'
         });
+        return;
+      }
+      this.memberToDelete = member;
+      this.showDeleteModal = true;
+    },
 
-        if (!response.ok) {
-            const errorData = await response.json();
-            console.error("Error en la solicitud:", errorData.detail);
-            alert(`Error: ${errorData.detail}`);
-            return;
+    async confirmExpelAction() {
+      const movistore = useUsuarios();
+      if (!movistore.usuario.equipo_tiene) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Error',
+          text: 'No tienes un equipo asignado',
+          background: '#1c1c1c',
+          color: '#fff',
+          confirmButtonColor: '#ffd700'
+        });
+        return;
+      }
+      if (!this.memberToDelete.documento) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Error',
+          text: 'El documento del miembro es inválido',
+          background: '#1c1c1c',
+          color: '#fff',
+          confirmButtonColor: '#ffd700'
+        });
+        return;
+      }
+      
+      // 🆕 Iniciamos la carga
+      this.isLoading = true;
+      this.showDeleteModal = false; // Cerramos el modal de confirmación
+      
+      try {
+        const id_team = movistore.usuario.equipo_tiene;
+        const documento = this.memberToDelete.documento;
+        const nombre = this.memberToDelete.name;
+        
+        const response = await axios.post(`http://127.0.0.1:8000/equipos/${id_team}/expulsar/${documento}`);
+        const data = response.data; 
+        
+        // Actualizamos la lista de miembros y el conteo del equipo en la UI del líder
+        this.team.members = this.team.members.filter(m => m.documento !== documento);
+        this.team.numeropeople = data.nuevo_numero_miembros; 
+        
+        Swal.fire({
+          icon: 'success',
+          title: '¡Éxito!',
+          text: `${nombre} ha sido expulsado del equipo`,
+          background: '#1c1c1c',
+          color: '#fff',
+          confirmButtonColor: '#ffd700'
+        });
+      } catch (error) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Error',
+          text: error.response?.data?.detail || 'Hubo un error al expulsar al miembro',
+          background: '#1c1c1c',
+          color: '#fff',
+          confirmButtonColor: '#ffd700'
+        });
+      } finally {
+        // 🆕 Ocultamos la carga
+        this.isLoading = false;
+      }
+    },
+
+    confirmAccept(solicitud) {
+      Swal.fire({
+        title: '¿Aceptar solicitud?',
+        text: `¿Deseas aceptar a ${solicitud.name}?`,
+        icon: 'question',
+        background: '#1c1c1c',
+        color: '#fff',
+        showCancelButton: true,
+        confirmButtonColor: '#ffd700',
+        cancelButtonColor: '#666',
+        confirmButtonText: 'Sí, aceptar',
+        cancelButtonText: 'Cancelar',
+        iconColor: '#ffd700'
+      }).then((result) => {
+        if (result.isConfirmed) {
+          this.acceptRequest(solicitud);
         }
+      });
+    },
 
+    confirmReject(solicitud) {
+      Swal.fire({
+        title: '¿Rechazar solicitud?',
+        text: `¿Deseas rechazar a ${solicitud.name}?`,
+        icon: 'warning',
+        background: '#1c1c1c',
+        color: '#fff',
+        showCancelButton: true,
+        confirmButtonColor: '#ff6b6b',
+        cancelButtonColor: '#666',
+        confirmButtonText: 'Sí, rechazar',
+        cancelButtonText: 'Cancelar',
+        iconColor: '#ff6b6b'
+      }).then((result) => {
+        if (result.isConfirmed) {
+          this.rejectRequest(solicitud);
+        }
+      });
+    },
+
+    async acceptRequest(solicitud) {
+      // 🆕 Iniciamos la carga
+      this.isLoading = true;
+      try {
+        const response = await fetch(`http://localhost:8000/solicitudes_ingreso/${solicitud.id_solicitud}/aceptar`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        });
+        if (!response.ok) {
+          const errorData = await response.json();
+          console.error("Error en la solicitud:", errorData.detail);
+          Swal.fire({
+            icon: 'error',
+            title: 'Error',
+            text: errorData.detail || 'No se pudo aceptar la solicitud',
+            background: '#1c1c1c',
+            color: '#fff',
+            confirmButtonColor: '#ffd700'
+          });
+          return;
+        }
         const data = await response.json();
         console.log("Respuesta del servidor:", data);
-        alert("Solicitud aceptada con éxito");
-
-        // Refresca los datos del equipo y del líder después de aceptar la solicitud
+        Swal.fire({
+          icon: 'success',
+          title: '¡Éxito!',
+          text: 'Solicitud aceptada con éxito',
+          background: '#1c1c1c',
+          color: '#fff',
+          confirmButtonColor: '#ffd700'
+        });
+        
+        // Mantienes las llamadas de recarga
         await this.obtenerDatosEquipo();
         await this.obtenerLiderEquipo();
         await this.obtenerCantidadIntegrantes();
         await this.fetchSolicitudesPendientes();
-
-        // Eliminar la solicitud aceptada de la lista de solicitudes pendientes
+        
         this.team.requests = this.team.requests.filter(req => req.id_solicitud !== solicitud.id_solicitud);
-    } catch (error) {
+      } catch (error) {
         console.error("Error en fetch:", error);
-        alert("Ocurrió un error al aceptar la solicitud");
-    }
-},
+        Swal.fire({
+          icon: 'error',
+          title: 'Error',
+          text: 'Ocurrió un error al aceptar la solicitud',
+          background: '#1c1c1c',
+          color: '#fff',
+          confirmButtonColor: '#ffd700'
+        });
+      } finally {
+        // 🆕 Ocultamos la carga
+        this.isLoading = false;
+      }
+    },
 
+    async rejectRequest(solicitud) {
+      console.log("Solicitud recibida para rechazar:", solicitud);
+      // 🆕 Iniciamos la carga
+      this.isLoading = true;
+      try {
+        const response = await fetch(`http://localhost:8000/rechazar_solicitud/${solicitud.id_solicitud}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        });
+        if (!response.ok) {
+          const errorData = await response.json();
+          Swal.fire({
+            icon: 'error',
+            title: 'Error',
+            text: errorData.detail || 'Error desconocido al rechazar la solicitud',
+            background: '#1c1c1c',
+            color: '#fff',
+            confirmButtonColor: '#ffd700'
+          });
+          return;
+        }
+        Swal.fire({
+          icon: 'success',
+          title: '¡Éxito!',
+          text: 'Solicitud rechazada con éxito',
+          background: '#1c1c1c',
+          color: '#fff',
+          confirmButtonColor: '#ffd700'
+        });
+        await this.fetchSolicitudesPendientes();
+        this.team.requests = this.team.requests.filter(req => req.id_solicitud !== solicitud.id_solicitud);
+      } catch (error) {
+        console.error("Error al rechazar la solicitud:", error);
+        Swal.fire({
+          icon: 'error',
+          title: 'Error',
+          text: 'Ocurrió un error al rechazar la solicitud',
+          background: '#1c1c1c',
+          color: '#fff',
+          confirmButtonColor: '#ffd700'
+        });
+      } finally {
+        // 🆕 Ocultamos la carga
+        this.isLoading = false;
+      }
+    },
 
-openBuzon() {
+    openBuzon() {
       this.showBuzon = true;
-      this.showConfig = false; // Cerrar configuración si está abierta
     },
-    openConfig() {
-      this.showConfig = true;
-      this.showBuzon = false; // Cerrar buzón si está abierto
-    },
-     closeBuzon() {
+
+    closeBuzon() {
       this.showBuzon = false;
     },
-    closeConfig() {
-      this.showConfig = false;
-    },
-async requests() {
-  const usuarioStore = useUsuarios(); // Usamos el store de usuario
-  try {
-    const idEquipo = usuarioStore.usuario.equipo_tiene;
-    console.log("ID del equipo:", idEquipo);
 
-    const res = await axios.get(
-      `http://127.0.0.1:8000/equipos/${id_equipo}/solicitudes_pendientes`,
-      {
-        headers: {
-          Accept: 'application/json',
-        },
+    async requests() {
+      const usuarioStore = useUsuarios();
+      const idEquipo = usuarioStore.usuario.equipo_tiene;
+      if (!idEquipo) return;
+      try {
+        const res = await axios.get(`http://127.0.0.1:8000/equipos/${idEquipo}/solicitudes_pendientes`, {
+          headers: { Accept: 'application/json' },
+        });
+        this.team.requests = res.data.solicitudes.map(solicitud => ({
+          id_solicitud: solicitud.id_solicitud,
+          documento: solicitud.documento_usuario,
+          name: solicitud.nombre_usuario,
+          picture: solicitud.logo_usuario || 'default.png',
+          fecha: solicitud.fecha_solicitud,
+        }));
+      } catch (error) {
+        console.error("Error al obtener solicitudes:", error);
       }
-    );
-
-    console.log("Respuesta del backend:", res.data);
-
-    this.team.requests = res.data.map(solicitud => ({
-      id_solicitud: solicitud.id_solicitud,
-      documento: solicitud.documento_usuario,
-      name: solicitud.nombre_usuario,
-      picture: solicitud.logo_usuario || 'default.png',
-      fecha: solicitud.fecha_solicitud,
-    }));
-
-    console.log("Solicitudes procesadas:", this.team.requests);
-  } catch (error) {
-    console.error("Error al obtener solicitudes-------------------:", error);
-  }
-},
-
-// Modal reporte
-abrirModalReporte(mensaje) {
-  console.log("Mensaje seleccionado:", mensaje); // Verifica el contenido del mensaje
-  this.mensajeSeleccionado = mensaje;
-  this.mostrarModalReporte = true;
-},
-    cerrarModalReporte() {
-      this.mostrarModalReporte = false;
-      this.mensajeSeleccionado = null;
-      this.motivoReporte = "";
-      this.comentarioReporte = "";
     },
-    async enviarReporte() {
-  if (!this.motivoReporte || !this.comentarioReporte) {
-    alert("Por favor completa todos los campos.");
-    return;
-  }
 
-  const movistore = useUsuarios(); // Obtén el estado del usuario actual
-
-  const reporte = {
-    documento_reportante: movistore.usuario.documento, // Documento del usuario actual
-    documento_reportado: this.mensajeSeleccionado.sender.documento, // Documento del remitente del mensaje
-    motivo: this.motivoReporte, // Motivo seleccionado
-    comentario: this.comentarioReporte, // Comentario adicional
-  };
-
-  console.log("Datos enviados al backend:", reporte); // Inspecciona los datos enviados
-
-  try {
-    const response = await axios.post("http://127.0.0.1:8000/reportar_usuario/", reporte, {
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded", // Asegúrate de que el backend reciba datos en formato Form-Encoded
-      },
-    });
-    alert(response.data.mensaje);
-    this.cerrarModalReporte();
-  } catch (error) {
-    console.error("Error al enviar el reporte:", error.response?.data || error.message);
-    alert("Hubo un error al enviar el reporte.");
-  }
-},
-
-verPerfil(documento) {
-  this.$router.push(`/perfiles/${documento}`); // Redirige usando el documento
-},
-
-    
     verUsuario(documento) {
-  this.$router.push({ name: 'perfiles', params: { documento } });
-},
-    updateLogo(event) {
-  const file = event.target.files[0];
-  if (file) {
-    this.team.logo = URL.createObjectURL(file); // Previsualiza
-  }
-},
-   
-
-async rejectRequest(solicitud) {
-  console.log("Solicitud recibida para rechazar:", solicitud);
-  try {
-    const response = await fetch(`http://localhost:8000/rechazar_solicitud/${solicitud.id_solicitud}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({})
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      alert(`Error: ${errorData.detail}`);
-      return;
-    }
-
-    alert("Solicitud rechazada con éxito");
-    // Refresca la lista de solicitudes pendientes
-    await this.fetchSolicitudesPendientes();
-    // Elimina la solicitud rechazada del frontend (opcional, ya lo hace fetchSolicitudesPendientes)
-    this.team.requests = this.team.requests.filter(req => req.id_solicitud !== solicitud.id_solicitud);
-  } catch (error) {
-    console.error("Error al rechazar la solicitud:", error);
-    alert("Ocurrió un error al rechazar la solicitud");
-  }
-},
-
-
-    async updateTeam() {
-  try {
-    const movistore = useUsuarios();
-    const formData = new FormData();
-
-    // Agregar la nueva descripción si hay
-    if (this.newDescription) {
-      formData.append("nueva_descripcion", this.newDescription);
-    }
-
-    // Buscar el archivo de logo (input file)
-    const inputFile = document.getElementById("newLogo");
-    if (inputFile && inputFile.files.length > 0) {
-      formData.append("nuevo_logo", inputFile.files[0]);
-    }
-
-    const id_equipo = movistore.usuario.equipo_tiene;
-
-    const response = await axios.put(
-      `http://127.0.0.1:8000/equipos/actualizar/${id_equipo}`,
-      formData,
-      {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-      }
-    );
-
-    console.log("Respuesta al actualizar equipo:", response.data);
-    alert("Equipo actualizado correctamente");
-
-    // Actualizar descripción en el frontend
-    this.team.description = this.newDescription;
-
-    // Cerrar la ventana de configuración
-    this.closeConfig();
-
-    // Refrescar los datos del equipo (opcional)
-    await this.obtenerDatosEquipo();
-    await this.obtenerDatosEquipo(); // Llamar al cargar el componente
-    await this.obtenerLiderEquipo();
-    await this.obtenerCantidadIntegrantes();
-  } catch (error) {
-    console.error("Error al actualizar el equipo:", error.response || error);
-    alert("Hubo un error al actualizar el equipo.");
-  }
-},
-    async deleteTeam() {
-  try {
-    const movistore = useUsuarios();
-    
-    // Obtener el ID del equipo a eliminar
-    const response = await axios.get(`http://127.0.0.1:8000/id_equipo/${movistore.usuario.documento}`);
-    const id_delete = response.data.Id_team;
-    console.log("Id del equipo a eliminar: ", id_delete);
-    
-    if (!id_delete) {
-      alert("No hay un equipo asociado para eliminar.");
-      return;
-    }
-    // Hacer la petición DELETE
-    const deleteResponse = await axios.delete(`http://127.0.0.1:8000/equipos/eliminar/${id_delete}`);
-
-    
-    console.log("Respuesta del servidor:", deleteResponse.data);
-    alert(deleteResponse.data.mensaje);
-
-    // **Actualizar el estado en Pinia**
-    movistore.usuario.equipo_tiene = 0; // Indicar que no tiene equipo
-    movistore.usuario.esLider = false; // Indicar que ya no es líder
-
-    this.$router.push('/equipos');
-  } catch (error) {
-    console.error("Error al eliminar el equipo:", error);
-    alert("Hubo un error al eliminar el equipo. Por favor, inténtalo de nuevo.");
-  }
-},
-
-
-
-  
-    updateLogo(event) {
-      const file = event.target.files[0];
-      if (file) {
-        this.team.logo = URL.createObjectURL(file);
-      }
+      this.$router.push({ name: 'perfiles', params: { documento } });
     },
-  
-// Modal reporte
-abrirModalReporte(mensaje) {
-  console.log("Mensaje seleccionado:", mensaje); // Verifica el contenido del mensaje
-  this.mensajeSeleccionado = mensaje;
-  this.mostrarModalReporte = true;
-},
-    cerrarModalReporte() {
-      this.mostrarModalReporte = false;
-      this.mensajeSeleccionado = null;
-      this.motivoReporte = "";
-      this.comentarioReporte = "";
-    },
-    async enviarReporte() {
-  if (!this.motivoReporte || !this.comentarioReporte) {
-    alert("Por favor completa todos los campos.");
-    return;
-  }
-
-  const movistore = useUsuarios(); // Obtén el estado del usuario actual
-
-  const reporte = {
-    documento_reportante: movistore.usuario.documento, // Documento del usuario actual
-    documento_reportado: this.mensajeSeleccionado.sender.documento, // Documento del remitente del mensaje
-    motivo: this.motivoReporte, // Motivo seleccionado
-    comentario: this.comentarioReporte, // Comentario adicional
-  };
-
-  console.log("Datos enviados al backend:", reporte); // Inspecciona los datos enviados
-
-  try {
-    const response = await axios.post("http://127.0.0.1:8000/reportar_usuario/", reporte, {
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded", // Asegúrate de que el backend reciba datos en formato Form-Encoded
-      },
-    });
-    alert(response.data.mensaje);
-    this.cerrarModalReporte();
-  } catch (error) {
-    console.error("Error al enviar el reporte:", error.response?.data || error.message);
-    alert("Hubo un error al enviar el reporte.");
-  }
-},
-
-verPerfil(documento) {
-  this.$router.push(`/perfiles/${documento}`); // Redirige usando el documento
-},
-
-    
-    verUsuario(documento) {
-  this.$router.push({ name: 'perfiles', params: { documento } });
-},
-    updateLogo(event) {
-  const file = event.target.files[0];
-  if (file) {
-    this.team.logo = URL.createObjectURL(file); // Previsualiza
-  }
-},
-   
-  
-    async updateTeam() {
-  try {
-    const movistore = useUsuarios();
-    const formData = new FormData();
-
-    // Agregar la nueva descripción si hay
-    if (this.newDescription) {
-      formData.append("nueva_descripcion", this.newDescription);
-    }
-
-    // Buscar el archivo de logo (input file)
-    const inputFile = document.getElementById("newLogo");
-    if (inputFile && inputFile.files.length > 0) {
-      formData.append("nuevo_logo", inputFile.files[0]);
-    }
-
-    const id_equipo = movistore.usuario.equipo_tiene;
-
-    const response = await axios.put(
-      `http://127.0.0.1:8000/equipos/actualizar/${id_equipo}`,
-      formData,
-      {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-      }
-    );
-
-    console.log("Respuesta al actualizar equipo:", response.data);
-    alert("Equipo actualizado correctamente");
-
-    // Actualizar descripción en el frontend
-    this.team.description = this.newDescription;
-
-    // Cerrar la ventana de configuración
-    this.closeConfig();
-
-    // Refrescar los datos del equipo (opcional)
-    await this.obtenerDatosEquipo();
-    await this.obtenerDatosEquipo(); // Llamar al cargar el componente
-    await this.obtenerLiderEquipo();
-    await this.obtenerCantidadIntegrantes();
-  } catch (error) {
-    console.error("Error al actualizar el equipo:", error.response || error);
-    alert("Hubo un error al actualizar el equipo.");
-  }
-},
-    async deleteTeam() {
-  try {
-    const movistore = useUsuarios();
-    
-    // Obtener el ID del equipo a eliminar
-    const response = await axios.get(`http://127.0.0.1:8000/id_equipo/${movistore.usuario.documento}`);
-    const id_delete = response.data.Id_team;
-    console.log("Id del equipo a eliminar: ", id_delete);
-    
-    if (!id_delete) {
-      alert("No hay un equipo asociado para eliminar.");
-      return;
-    }
-    // Hacer la petición DELETE
-    const deleteResponse = await axios.delete(`http://127.0.0.1:8000/equipos/eliminar/${id_delete}`);
-
-    
-    console.log("Respuesta del servidor:", deleteResponse.data);
-    alert(deleteResponse.data.mensaje);
-
-    // **Actualizar el estado en Pinia**
-    movistore.usuario.equipo_tiene = 0; // Indicar que no tiene equipo
-    movistore.usuario.esLider = false; // Indicar que ya no es líder
-
-    this.$router.push('/equipos');
-  } catch (error) {
-    console.error("Error al eliminar el equipo:", error);
-    alert("Hubo un error al eliminar el equipo. Por favor, inténtalo de nuevo.");
-  }
-},
-
-
-
-  
-    updateLogo(event) {
-      const file = event.target.files[0];
-      if (file) {
-        this.team.logo = URL.createObjectURL(file);
-      }
-    },
-},
-
-  
+  },
 };
 </script>
 
 <style scoped>
-/* Estilos generales */
-.caja_hijo{
-  margin-left: 10%;
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
 }
-.team-leader {
-max-width: 850px;
-min-width: 800px;
-font-family: 'Arial', sans-serif;
-padding: 20px;
-background-image: url("../assets/imagenes/cancha.jpg"); 
-background-repeat: no-repeat;
-background-size: cover; /* Esto asegura que la imagen cubra todo el contenedor */
-color: #fff;
-border-radius: 10px;
-color: black;
-z-index:-6; /* Desenfoque de la imagen */
-border: solid white;
-}
-.api5 {
-  height: 35px;
-  width: 35px; /* Fijamos el ancho para que sea cuadrado */
-  object-fit: cover; /* Rellena el contenedor sin deformarse */ /* Hace que sea circular */
-  filter: drop-shadow(0 0 1px rgb(0, 0, 0));
-  transition: transform 0.5s;
-  margin: 0 5px;
-}
-/* Efecto al pasar el mouse */
-.api5:hover {
-  transform: scale(1.15);
-  box-shadow: 0 0 8px rgba(0, 150, 255, 0.6);
-  background-color: #fff;
-}
-.linktorneos {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 6px;
-  background-color: transparent;
-  transition: background-color 0.3s, transform 0.3s;
-  border-radius: 50%;
-  width: 60px;
-  background-color: rgb(255, 255, 255);
+/* Estilos necesarios para el overlay de carga */
+.loading-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, 0.75); /* Fondo semitransparente oscuro */
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 1000; /* Asegura que esté por encima de todo */
+    color: #fff;
+    font-size: 1.2em;
 }
 
-.linktorneos:hover {
-  background-color: rgba(0, 0, 0, 0.05); /* efecto suave al pasar el mouse */
-  transform: scale(1.1); /* efecto de agrandado */
+.loading-text {
+    margin-top: 15px;
+    font-weight: bold;
+    color: #ffd700; /* Color de tu tema */
 }
 
-
-.padre{
-  margin-top: 25%
+/* Estilos del Spinner (ejemplo con un spinner simple) */
+.spinner {
+    border: 4px solid rgba(255, 255, 255, 0.3);
+    border-radius: 50%;
+    border-top: 4px solid #ffd700; /* Color que gire */
+    width: 40px;
+    height: 40px;
+    animation: spin 1s linear infinite;
 }
-.header {
-  text-align: center;
-  background-color: rgba(3, 0, 0, 0.822);
+
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+.padre {
+  margin-top: 25%;
   padding: 20px;
-  border-radius: 10px;
-  color: white;
-}
-.nombre2{
-  color: rgb(255, 255, 255);
-  font-size: 120%;
-}
-.name{
-  color: white;
-  font-size: 180%;
-  font-family: Impact, Haettenschweiler, 'Arial Narrow Bold', sans-serif;
-  text-align: center;
-  text-shadow: 0 0 3px rgb(151, 153, 4);
-  
-}
-.name2{
-  color: rgb(254, 212, 0);
-  font-size: 220%;
-  font-family :initial;
-  text-align: center;
-  text-shadow: 0 0 5px rgb(0, 0, 0);
-  border: solid rgb(255, 255, 255);
-  background-color: #ffffff30;
-  margin-bottom: 5%;
-
 }
 
+.team-leader {
+  max-width: 900px;
+  margin: 0 auto;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background: linear-gradient(135deg, rgba(20, 20, 20, 0.95), rgba(30, 30, 30, 0.95));
+  border-radius: 15px;
+  border: 2px solid rgba(255, 215, 0, 0.3);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5), 0 0 40px rgba(255, 215, 0, 0.1);
+  overflow: hidden;
+  color: #ffffff;
+}
 
+.header {
+  background: linear-gradient(135deg, rgba(0, 0, 0, 0.8), rgba(20, 20, 20, 0.9));
+  padding: 30px;
+  border-bottom: 2px solid rgba(255, 215, 0, 0.2);
+}
 
+.header-top {
+  display: flex;
+  align-items: center;
+  gap: 30px;
+  margin-bottom: 25px;
+}
 
 .logo-container {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding-top: 50px;
-  padding-right: 50px;
-  
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: all 0.3s ease;
 }
 
 .logo {
-  width: 100px;
-  height: 100px;
-  object-fit: cover; /* rellena el espacio sin deformarse */
-  border-radius: 50%; /* círculo perfecto */
-  border: 3px solid #ffe100; /* color verde estilo pro, puedes cambiarlo */
-  background-color: #fff;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  box-shadow: 0 0 12px #ffe100;
-
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  border: 3px solid #ffd700;
+  object-fit: cover;
+  background-color: #ffffff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3), 0 0 20px #ffd700;
+  transition: all 0.3s ease;
 }
 
+.logo:hover {
+  transform: scale(1.08);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4), 0 0 30px #ffd700;
+}
+
+.epic-banner {
+  flex: 1;
+}
+
+.epic-name {
+  font-size: 2.2rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: #ffffff;
+  text-shadow: 2px 2px 8px rgba(0, 0, 0, 0.5), 0 0 20px rgba(255, 215, 0, 0.2);
+  margin-bottom: 10px;
+}
 
 .description {
-  font-size: 1rem;
-  color: #bcbcbc; /* más notorio que #ccc pero aún sutil */
+  font-size: 0.95rem;
+  color: #bbb;
   font-style: italic;
-  margin-top: 10px;
-  padding-left: 10px;/* línea suave a la izquierda */
-  border: solid rgb(102, 102, 102);
-  padding: 8px 12px;
-  max-width: 500px;
-  font-family: Cambria, Cochin, Georgia, Times, 'Times New Roman', serif;
+  line-height: 1.5;
+  padding: 10px 15px;
+  background: rgba(255, 215, 0, 0.05);
+  border-left: 3px solid #ffd700;
+  border-radius: 4px;
+  margin-bottom: 12px;
 }
 
+.user-role-message {
+  font-size: 0.9rem;
+  color: #ccc;
+  padding: 8px 15px;
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 6px;
+  border: 1px solid rgba(255, 215, 0, 0.2);
+  margin-top: 10px;
+}
+
+.user-role-message strong {
+  color: #ffd700;
+  font-weight: 700;
+}
+
+.role-leader {
+  color: #ffd700;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.role-member {
+  color: #4a90e2;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.badge-tu {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  background: linear-gradient(135deg, #ffd700, #ffa500);
+  color: #1c1c1c;
+  font-size: 0.7rem;
+  font-weight: 700;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  box-shadow: 0 2px 6px rgba(255, 215, 0, 0.3);
+}
+
+.header-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.miembros-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  background: rgba(255, 215, 0, 0.1);
+  border: 2px solid rgba(255, 215, 0, 0.3);
+  border-radius: 10px;
+}
+
+.miembros-label {
+  font-size: 0.85rem;
+  color: #aaa;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  font-weight: 600;
+}
+
+.miembros-count {
+  font-size: 1.8rem;
+  font-weight: 900;
+  background: linear-gradient(135deg, #ffd700, #ffa500);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.header-icons {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.btn-buzon {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  background: linear-gradient(135deg, rgba(50, 50, 50, 0.9), rgba(30, 30, 30, 0.9));
+  border: 2px solid rgba(255, 215, 0, 0.3);
+  border-radius: 10px;
+  color: #ffffff;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+  transition: all 0.3s ease;
+}
+
+.btn-buzon:hover {
+  border-color: #ffd700;
+  box-shadow: 0 0 15px rgba(255, 215, 0, 0.3);
+  transform: translateY(-2px);
+}
+
+.btn-buzon.has-requests {
+  border-color: #ffd700;
+  box-shadow: 0 0 20px rgba(255, 215, 0, 0.4);
+}
+
+.btn-buzon .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.badge-buzon {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 28px;
+  height: 28px;
+  background: linear-gradient(135deg, #ffd700, #ffa500);
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  font-weight: 900;
+  color: #1c1c1c;
+  box-shadow: 0 4px 12px rgba(255, 215, 0, 0.4);
+}
+
+.btn-galeria {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 45px;
+  height: 45px;
+  background: linear-gradient(135deg, rgba(255, 215, 0, 0.2), rgba(255, 165, 0, 0.2));
+  border: 2px solid rgba(255, 215, 0, 0.3);
+  border-radius: 10px;
+  color: #ffd700;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  text-decoration: none;
+}
+
+.btn-galeria:hover {
+  background: linear-gradient(135deg, #ffd700, #ffa500);
+  color: #1c1c1c;
+  border-color: #ffd700;
+  transform: scale(1.1) rotate(-5deg);
+  box-shadow: 0 0 20px rgba(255, 215, 0, 0.4);
+}
+
+.btn-galeria .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.btn-notifications {
+  display: flex;
+}
+
+.nivel-container {
+  max-width: 500px;
+  margin: 0 auto;
+  padding: 20px;
+  background: linear-gradient(135deg, rgba(0, 0, 0, 0.4), rgba(20, 20, 20, 0.4));
+  border-radius: 12px;
+  border: 1px solid rgba(255, 215, 0, 0.2);
+}
+
+.nivel-titulo {
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: #ffd700;
+  margin-bottom: 15px;
+  text-shadow: 0 0 10px rgba(255, 215, 0, 0.3);
+}
+
+.barra-progreso {
+  width: 100%;
+  height: 28px;
+  background-color: #333;
+  border: 2px solid #ffd700;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.5);
+  margin-bottom: 12px;
+}
+
+.progreso {
+  height: 100%;
+  background: linear-gradient(90deg, #ffd700, #fff3b0, #ffd700);
+  background-size: 200% 100%;
+  animation: shineProgress 2s linear infinite;
+  border-radius: 12px 0 0 12px;
+  transition: width 0.6s ease-in-out;
+  box-shadow: 0 0 15px rgba(255, 215, 0, 0.6);
+}
+
+@keyframes shineProgress {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.nivel-detalle {
+  font-size: 0.9rem;
+  color: #ccc;
+  text-align: center;
+  letter-spacing: 0.5px;
+}
 
 .members-section {
-  margin-top: 20px;
+  padding: 30px;
+}
+
+.section-title {
+  font-size: 1.8rem;
+  color: #ffd700;
+  margin-bottom: 25px;
+  padding-bottom: 15px;
+  border-bottom: 2px solid rgba(255, 215, 0, 0.2);
+  text-shadow: 0 0 8px rgba(255, 215, 0, 0.2);
+}
+
+.subsection-title {
+  font-size: 1.1rem;
+  color: #ffffff;
+  margin-bottom: 15px;
+  padding: 10px 0;
+  border-left: 4px solid #ffd700;
+  padding-left: 12px;
+}
+
+.members-list-leader {
+  list-style: none;
+  margin-bottom: 30px;
+}
+
+.member-item-leader {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 18px 20px;
+  background: linear-gradient(135deg, rgba(255, 215, 0, 0.1), rgba(255, 165, 0, 0.05));
+  border: 2px solid #ffd700;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 12px rgba(255, 215, 0, 0.15);
+}
+
+.member-item-leader:hover {
+  transform: translateX(8px);
+  box-shadow: 0 8px 24px rgba(255, 215, 0, 0.25);
+  border-color: #ffa500;
 }
 
 .members-list {
   list-style: none;
-  padding: 0;
-  margin-top: 10px;
 }
 
 .member-item {
   display: flex;
   align-items: center;
-  padding: 10px;
-  background-color: rgba(0, 0, 0, 0.1);
-  border-radius: 8px;
-  margin-bottom: 10px;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 16px 20px;
+  background: linear-gradient(135deg, rgba(50, 50, 50, 0.8), rgba(30, 30, 30, 0.8));
+  border: 1px solid rgba(255, 215, 0, 0.2);
+  border-radius: 10px;
+  margin-bottom: 12px;
   cursor: pointer;
-  transition: background-color 0.3s;
+  transition: all 0.3s ease;
+  position: relative;
+  overflow: hidden;
 }
-.member-item{
-  background-color: rgba(0, 0, 0, 0.644);
-  border: solid white
-}
-.member-item2 {
-  display: flex;
-  align-items: center;
-  padding: 10px;
-  background-color: rgba(0, 0, 0, 0.1);
-  border-radius: 8px;
-  margin-bottom: 10px;
-  cursor: pointer;
-  transition: background-color 0.3s;
-}
-.member-item2{
-  background-color: rgba(0, 0, 0, 0.644);
-  border: solid rgb(255, 210, 10)
+
+.member-item::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 215, 0, 0.1), transparent);
+  transition: left 0.6s ease;
 }
 
 .member-item:hover {
-  background-color: rgba(122, 122, 122, 0.3);
-  color: black;
+  background: linear-gradient(135deg, rgba(60, 60, 60, 0.9), rgba(40, 40, 40, 0.9));
+  border-color: #ffd700;
+  transform: translateX(5px);
+  box-shadow: 0 6px 18px rgba(255, 215, 0, 0.2);
+}
+
+.member-item:hover::before {
+  left: 100%;
 }
 
 .profile-picture {
-  width: 50px;
-  height: 50px;
+  width: 60px;
+  height: 60px;
   border-radius: 50%;
-  margin-right: 10px;
+  border: 2px solid #ffd700;
+  object-fit: cover;
+  box-shadow: 0 0 10px rgba(255, 215, 0, 0.2);
+  flex-shrink: 0;
 }
 
-.role {
-  font-size: 0.9rem;
-  color: #aaa;
+.member-details {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
-.details {
+.member-name {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.member-role {
+  font-size: 0.85rem;
+  color: #ffd700;
+  font-weight: 500;
+}
+
+.member-birth {
   font-size: 0.8rem;
-  color: #bbb;
+  color: #888;
+  margin: 0;
 }
 
-.modal {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background-color: rgba(0, 0, 0, 0.7);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 20px;
-  margin-top: 6%;
-}
-
-
-.button_info-btn {
-  background-color: #6a6a6a;
-  color: #ffffff;
-  padding: 5px;
-  border: none;
-
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-  font-size: 10px;
-  font-weight: bold;
-  cursor: pointer;
-  transition: all 0.2s ease-in-out;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
-}
-
-.button_info-btn:hover {
-  background-color: #a3a3a3;
-  color: white;
-  transform: scale(1.05);
-  box-shadow: 0 0 10px white;
-}
-.button_info-btn2 {
-  background-color: #0976cf;
-  color: #ffffff;
-  padding: 7px;
-  border: none;
-  font-size: 15px;
-  margin-right: 15px;
-  cursor: pointer;
-  transition: all 0.2s ease-in-out;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
-}
-
-.button_info-btn2:hover {
-  background-color: #3f01b4;
-  color: white;
-  transform: scale(1.05);
-  box-shadow: 0 0 10px white;
-}
-.button_accept-btn {
-  background-color: #ffd814; /* verde más moderno */
-  font-family: Georgia, 'Times New Roman', Times, serif;
-  padding: 5px;
-  color: #000000;
-  border: none;
-  
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-  font-size: 13px;
-  cursor: pointer;
-  box-shadow: 0 4px 8px rgba(0, 128, 0, 0.2);
-  transition: background-color 0.3s ease, transform 0.2s ease, box-shadow 0.3s ease;
-  border-radius: 8px;
-}
-
-.button_accept-btn:hover {
-  background-color: #d0ae29;
-  color: #e5ffe5;
-  transform: scale(1.05);
-  box-shadow: 0 6px 12px rgba(0, 128, 0, 0.4);
-  box-shadow: 0 0 10px white;
-}
-
-.vertical{
-  display: flex;
-  align-items: center;
-  margin-bottom: 10px;
-}
-.button2{
-  background-color: #005bb5;
-  padding: 2%;
-  color: white;
-  border-radius: 5px;
-  font-family: Cambria, Cochin, Georgia, Times, 'Times New Roman', serif;
-}
-.button2:hover{
-  background-color: #003061;
-  color: grey;
-}
-
-
-.button_reject-btn:hover,.button_danger:hover{
-  color: rgb(89, 90, 89);
-  background: rgb(112, 1, 1);
-}
-.button_danger2{
-  background-color: #005bb5;
-  padding: 2%;
-  color: white;
-  border-radius: 5px;
-  font-family: Cambria, Cochin, Georgia, Times, 'Times New Roman', serif;
-}
-.button_danger2:hover{
-  background-color: rgb(3, 17, 73);
-  color: #aaa;
-
-}
-.button_reject-btn {
-  padding: 5px;
-  background-color: #fb0820; /* rojo más moderno */
-  color: white;
-  border: none;
-  border-radius: 8px;
-  font-family: Cambria, Cochin, Georgia, Times, 'Times New Roman', serif;
-  font-size: 15px;
-  cursor: pointer;
-  box-shadow: 0 4px 8px rgba(220, 53, 69, 0.2);
-  transition: background-color 0.3s ease, transform 0.2s ease, box-shadow 0.3s ease;
-}
-
-.button_reject-btn:hover {
-  background-color: #a71d2a; /* rojo más oscuro para el hover */
-  color: #ffeaea;
-  transform: scale(1.05);
-  box-shadow: 0 6px 12px rgba(220, 53, 69, 0.4);
-}
-
-.button_danger{
-  background-color: red;
-  padding: 2%;
-  color: white;
-  border-radius: 5px;
-  font-family: Cambria, Cochin, Georgia, Times, 'Times New Roman', serif;
-
-}
-
-.button_close {
-  background-color: gray;
-  padding: 2%;
-  color: white;
-  border-radius: 5px;
-  font-family: Cambria, Cochin, Georgia, Times, 'Times New Roman', serif;
-  margin-right: 10%;
-}
-.button_close:hover{
-  background-color: rgb(75, 75, 75);
-  color: black;
-
-}
-
-.button:hover {
-  background-color: #005bb5;
-}
-
-.chat-section {
-  margin-top: 20px;
-  padding: 20px;
-  background-color: #000000;
-  border-radius: 10px;
-}
-
-.chat-box {
-  max-height: 200px;
-  overflow-y: auto;
-  margin-bottom: 10px;
-  padding: 20px;
-  
-}
-.edit{
-  font-family: Georgia, 'Times New Roman', Times, serif;
-  margin-bottom: 5%;
-}
-
-.chat-message {
-  background-color: #1a1a1a;
-  border: 1px solid #333;
-  border-left: 4px solid transparent;
-  border-radius: 12px;
-  padding: 14px;
-  margin-bottom: 18px;
-  color: #fff;
-  position: relative;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  transition: all 0.3s ease;
-  cursor: pointer;
-  width: 100%;
-
-  /* 🛠 Estas líneas son clave para textos largos */
-  word-wrap: break-word;
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-}
-.chat-message:hover {
-  border-color: #d4af37; /* dorado */
-  border-left: 4px solid #d4af37;
-  background-color: #222;
-  transform: scale(1.015);
-}
-
-.message-header {
-  display: flex;
-  align-items: center;
-  margin-bottom: 5px;
-}
-.profile-pic {
+.btn-expulsar {
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  object-fit: cover;
-  margin-right: 12px;
-  border: 2px solid #d4af37;
-  transition: transform 0.3s ease;
-}
-.chat-message:hover .profile-pic {
-  transform: rotate(5deg);
-}
-
-
-.chat-input {
-  width: 100%;
-  padding: 10px;
-  border-radius: 5px;
-  margin-top: 10px;
-  border: 1px solid #ccc;
-  background-color: rgba(255, 255, 255, 0.74)
-}
-
-.sender-name {
-  color: #d4af37; /* dorado */
-  font-weight: bold;
-  margin-right: auto;
-}
-
-.timestamp {
-  font-size: 0.75rem;
-  color: #ccc; /* gris claro */
-}
-.message-content {
-  font-size: 1rem;
-  color: #eee;
-  padding-left: 52px;
-  position: relative;
-  margin-left: 20px;
-}
-.report-icon-button {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  background: transparent;
   border: none;
-  color: #d4af37; /* dorado */
-  font-size: 1.2rem;
+  background: #ff6b6b;
+  color: #ffffff;
+  font-size: 20px;
   cursor: pointer;
-  transition: transform 0.2s ease, color 0.2s ease;
-}
-.report-icon-button:hover {
-  color: #fff;
-  transform: scale(1.2);
-}
-
-.report-icon-button i {
-  font-size: 1.2rem; /* Tamaño del ícono */
+  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(255, 107, 107, 0.3);
 }
 
-.modal {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background-color: rgba(0, 0, 0, 0.7);
+.btn-expulsar:hover {
+  background: #ff4444;
+  transform: scale(1.15);
+  box-shadow: 0 4px 16px rgba(255, 107, 107, 0.5);
+}
+
+.ver-mas-section {
   display: flex;
   justify-content: center;
-  align-items: center;
+  margin-top: 20px;
+  padding-top: 15px;
+  border-top: 2px solid rgba(255, 215, 0, 0.2);
 }
 
-.button-close {
-  background-color: gray;
-  color: white;
-  margin-top: 10px;
+.btn-ver-mas,
+.btn-ver-menos {
+  padding: 12px 30px;
+  background: linear-gradient(135deg, #ffd700, #ffa500);
+  color: #1c1c1c;
+  border: none;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  box-shadow: 0 4px 12px rgba(255, 215, 0, 0.3);
 }
 
-textarea {
-  width: 100%;
-  padding: 10px;
-  margin-top: 10px;
-  border-radius: 5px;
-  resize: none;
+.btn-ver-mas:hover,
+.btn-ver-menos:hover {
+  transform: translateY(-3px) scale(1.05);
+  box-shadow: 0 8px 20px rgba(255, 215, 0, 0.5);
 }
 
-.file-input {
-  margin-top: 10px;
+.btn-ver-mas:active,
+.btn-ver-menos:active {
+  transform: translateY(-1px);
 }
 
-.request-list {
-  list-style: none;
-  margin-top: 5%;
-  max-height: 300px; /* Altura máxima visible */
-  overflow-y: auto;  /* Agrega scroll vertical solo si es necesario */
-  padding-right: 10px; 
-  
-}
-.request-list::-webkit-scrollbar {
-  width: 8px;
-}
-.request-list::-webkit-scrollbar-thumb {
-  background-color: #888;
-  border-radius: 4px;
-}
-.request-list::-webkit-scrollbar-thumb:hover {
-  background-color: #555;
-}
-.request-item {
-  gap: 10px;
-  background-color: #1e1e1e;
-  border: 1px solid #444;
-  border-radius: 12px;
-  margin-top: 10px;
-  box-shadow: 0 4px 10px rgba(255, 255, 255, 0.05);
-  padding: 10px 15px;
-  margin-bottom: 12px;
-  color: white;
-  transition: transform 0.2s ease, background-color 0.2s ease;
-}
-
-.request-item:hover {
-  transform: scale(1.05);
-  background-color: #fdd70074;
-  box-shadow: 0 4px 15px rgba(255, 255, 255, 0.1);
-  box-shadow: 0 0 10px orange;
-  color: black;
-}
-
-
-.request-actions {
+.submenu-section {
   display: flex;
-  justify-content: space-between;
-}
-.button {
-  padding: 10px 20px;
-  border: none;
-  border-radius: 5px;
-  cursor: pointer;
-  background-image: url("https://static.vecteezy.com/system/resources/thumbnails/000/549/015/small/vector-apr-2018-19.jpg");
-  color: white;
-  transition: background-color 0.3s;
-  margin-left: 10%;
-  margin-bottom: 5%;
-}
-.button2 {
-  padding: 10px 20px;
-  border: none;
-  border-radius: 5px;
-  cursor: pointer;
-  background-image: url("https://static.vecteezy.com/system/resources/thumbnails/000/549/015/small/vector-apr-2018-19.jpg");
-  color: white;
-  transition: background-color 0.3s;
-  margin-left: 10%;
-  margin-bottom: 5%;
+  gap: 15px;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 30px;
+  border-top: 2px solid rgba(255, 215, 0, 0.2);
 }
 
-.vamoss1{
-  color: #ffffff;
-  font-weight: bold;
-  font-family: 'Times New Roman', Times, serif;
-  font-size: 130%;
+.btn-principal {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 28px;
+  border: none;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  text-transform: uppercase;
+  letter-spacing: 1px;
 }
-.aceptar2_0{
-  background-color: RED;
+
+.btn-principal .icon {
+  width: 20px;
+  height: 20px;
 }
-.vamoss2{
-  color: #ffffff;
-  font-weight: bold;
-  font-family: 'Times New Roman', Times, serif;
-  font-size: 150%;
-  text-align: center
+
+.btn-config {
+  background: linear-gradient(135deg, #ffd700 0%, #ffd700 100%);
+  color: #1c1c1c;
+  border: 3px solid #ffffff;
+  box-shadow: 0 6px 20px rgba(255, 215, 0, 0.4), inset 0 0 10px rgba(255, 255, 255, 0.2);
+  position: relative;
+  overflow: hidden;
 }
-#caja{
-  background-color: rgb(255, 255, 255);
-  text-align: center;
-  font-family:'Trebuchet MS', 'Lucida Sans Unicode', 'Lucida Grande', 'Lucida Sans', Arial, sans-serif;
-  border: solid black;
-  box-shadow: white 0 0 10px ;
+
+.btn-config::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+  transition: left 0.6s ease;
 }
-#espacio{
-  margin-right: 10%;
-  top: 5%;
+
+.btn-config:hover {
+  transform: translateY(-4px) scale(1.05);
+  box-shadow: 0 12px 35px rgba(255, 215, 0, 0.6), inset 0 0 15px rgba(255, 255, 255, 0.3);
+  border-color: #1c1c1c;
 }
-#espacio2{
-  margin-right: 10%;
-  margin-top: 10%;
+
+.btn-config:hover::before {
+  left: 100%;
 }
-.confi{
-  box-shadow: 0 0 5px black;
-  background-color: gray;
-  margin-bottom: 5%;
-  font-family: 'Times New Roman', Times, serif;
-  text-shadow: 0 0 5px white;
-  font-size: 150%;
+
+.btn-torneos {
+  background: linear-gradient(135deg, #1c1c1c 0%, #333333 100%);
+  color: #ffd700;
+  border: 3px solid #ffd700;
+  box-shadow: 0 6px 20px rgba(255, 215, 0, 0.3), inset 0 0 10px rgba(0, 0, 0, 0.4);
+  position: relative;
+  overflow: hidden;
+  font-weight: 700;
 }
-.confi2{
-  margin-bottom: 5%;
-  font-family: 'Times New Roman', Times, serif;
-  text-shadow: 0 0 2px rgb(112, 112, 112);
-  font-size: 140%;
+
+.btn-torneos::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 215, 0, 0.2), transparent);
+  transition: left 0.6s ease;
 }
+
+.btn-torneos:hover {
+  transform: translateY(-4px) scale(1.05);
+  box-shadow: 0 12px 35px rgba(255, 215, 0, 0.6), inset 0 0 15px rgba(255, 215, 0, 0.2);
+  border-color: #ffffff;
+  background: linear-gradient(135deg, #262626 0%, #3a3a3a 100%);
+}
+
+.btn-torneos:hover::before {
+  left: 100%;
+}
+
+.btn-convocatorias {
+  background: linear-gradient(135deg, #ffcc00 0%, #cc9900 100%);
+  color: #4b3600;
+  border: 3px solid #fff3c9;
+  box-shadow: 0 4px 15px rgba(204, 153, 0, 0.6), inset 0 0 10px rgba(255, 255, 255, 0.5), inset 0 0 20px #cc9900;
+  position: relative;
+  overflow: hidden;
+  font-weight: 700;
+  padding: 12px 25px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.btn-convocatorias::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
+  transform: skewX(-20deg);
+  transition: left 0.4s ease;
+}
+
+.btn-convocatorias:hover {
+  transform: translateY(-5px) scale(1.03);
+  box-shadow: 0 15px 40px rgba(204, 153, 0, 0.6), inset 0 0 20px rgba(255, 255, 255, 0.7);
+  border-color: #ffdd44;
+  background: linear-gradient(135deg, #ffdd44 0%, #ffcc00 100%);
+}
+
+.btn-convocatorias:hover::before {
+  left: 100%;
+}
+
+.btn-convocatorias:active {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(204, 153, 0, 0.6);
+}
+
 .modal-overlay {
   position: fixed;
   top: 0;
   left: 0;
   width: 100%;
   height: 100%;
-  background-color: rgba(0, 0, 0, 0.7);
+  background: rgba(0, 0, 0, 0.85);
   display: flex;
   justify-content: center;
   align-items: center;
   z-index: 9999;
   cursor: pointer;
+  backdrop-filter: blur(4px);
 }
 
 .logo-modal {
-  width: 350px;   /* Puedes ajustar el tamaño predeterminado aquí */
+  width: 350px;
   height: 350px;
   object-fit: cover;
-  background-color: white;
-  box-shadow: 0 0 15px rgba(255, 255, 255, 0.4);
-  transition: transform 0.3s ease;
+  border-radius: 15px;
+  border: 3px solid #ffd700;
+  background: #ffffff;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6), 0 0 40px rgba(255, 215, 0, 0.3);
+  animation: modalZoom 0.3s ease-out;
+}
+
+@keyframes modalZoom {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 .logo-modal:hover {
   transform: scale(1.05);
 }
 
-
-.epic-banner {
-  text-align: center;
-  padding: 40px 20px;
-  background-color: transparent;
-  max-width: 90%;
-  min-width: 40%;
+.delete-modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.85);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 9998;
+  backdrop-filter: blur(4px);
 }
 
-.epic-name {
-  font-family:initial;
-  color: #ffffff; /* Dorado */
-  text-shadow:
-    1px 1px 0 #000000,
-    2px 2px 0 #ffcc00,
-    3px 3px 4px #000;
-  letter-spacing: 4px;
-  text-transform: uppercase;
-  padding-left: 10%;
-  padding-right: 10%;
-}
-.miembros_style {
-  font-weight: bold;
-  font-size: 18px;
-  color: #fff7f7;
-  border-top: solid white;
-  border-bottom: solid white;
-  padding: 10%;
-  margin-top: 10px;
+.delete-modal {
+  position: relative;
+  background: linear-gradient(135deg, #1c1c1c, #2a2a2a);
+  border-radius: 15px;
+  padding: 40px 30px;
+  max-width: 400px;
+  width: 90%;
+  border: 2px solid rgba(255, 215, 0, 0.3);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 215, 0, 0.2);
+  animation: slideUpModal 0.4s ease-out;
 }
 
-.contador_style {
-  font-size: 24px;
+.expulsion-modal {
+  background: linear-gradient(135deg, #2a1a1a, #3a2a2a) !important;
+  border: 3px solid #cc0000 !important;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(204, 0, 0, 0.4), inset 0 0 20px rgba(204, 0, 0, 0.1) !important;
+}
+
+.tarjeta-roja {
+  width: 80px;
+  height: 120px;
+  background: linear-gradient(135deg, #cc0000, #990000);
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 20px;
+  box-shadow: 0 8px 20px rgba(204, 0, 0, 0.5), inset 0 0 10px rgba(255, 255, 255, 0.1);
+  border: 2px solid #ff0000;
+  animation: tarjetaShake 0.6s ease-in-out;
+}
+
+@keyframes tarjetaShake {
+  0%, 100% { transform: rotate(-5deg); }
+  25% { transform: rotate(5deg); }
+  50% { transform: rotate(-5deg); }
+  75% { transform: rotate(5deg); }
+}
+
+.tarjeta-text {
+  color: #ffffff;
   font-weight: 900;
-  color: #ff9500; /* azul vibrante */
-  display: inline-block;
-  margin-top: 5px;
-  background-color: #fffcea;
-  padding: 4px 10px;
-  border-radius: 8px;
-  box-shadow: 1px 1px 4px rgba(0, 0, 0, 0.1);
+  font-size: 0.75rem;
+  text-align: center;
+  letter-spacing: 2px;
+  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
 }
 
-.descripcion_actualizar {
-  border: 2px solid rgb(179, 179, 179);
-  padding: 3%;
-  margin-top: 7%;
-  margin-bottom: 3%;
-  border-radius: 12px;
-  background-color: #1c1c1c;
-  color: #f0f0f0;
-  transition: all 0.3s ease;
-  box-shadow: 0 4px 8px rgba(255, 255, 255, 0.05);
+.expulsion-image {
+  width: 110px !important;
+  height: 110px !important;
+  border: 4px solid #cc0000 !important;
+  box-shadow: 0 8px 25px rgba(204, 0, 0, 0.4), 0 0 20px rgba(204, 0, 0, 0.3) !important;
 }
 
-.descripcion_actualizar:hover {
-  border-color: #ffffff;
-  background-color: #2a2a2a;
-  box-shadow: 0 6px 12px rgba(255, 255, 255, 0.1);
-  transform: translateY(-3px);
-}
-.descripcion_actualizar {
-  border: 2px solid rgb(179, 179, 179);
-  padding: 3%;
-  margin-top: 7%;
-  margin-bottom: 3%;
-  border-radius: 12px;
-  background-color: #1c1c1c;
-  color: #f0f0f0;
-  transition: all 0.3s ease;
-  box-shadow: 0 4px 8px rgba(255, 255, 255, 0.05);
+.expulsion-player-name {
+  font-size: 1.6rem !important;
+  color: #ff6666 !important;
+  margin-bottom: 8px !important;
+  text-shadow: 0 0 8px rgba(204, 0, 0, 0.4) !important;
+  font-weight: 900 !important;
 }
 
-.descripcion_actualizar:hover {
-  border-color: #ffffff;
-  background-color: #2a2a2a;
-  box-shadow: 0 6px 12px rgba(255, 255, 255, 0.1);
-  transform: translateY(-3px);
+.expulsion-confirmation-text {
+  font-size: 1.05rem !important;
+  color: #cc0000 !important;
+  margin-bottom: 8px !important;
+  font-weight: 700 !important;
+  letter-spacing: 1px !important;
 }
 
-.logo-preview {
+.expulsion-warning {
+  font-size: 0.85rem !important;
+  color: #ff8888 !important;
+  margin-bottom: 20px !important;
+  font-style: italic !important;
+  border-top: 2px solid rgba(204, 0, 0, 0.3) !important;
+  border-bottom: 2px solid rgba(204, 0, 0, 0.3) !important;
+  padding: 10px 0 !important;
+}
+
+.expulsion-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.btn-cancel-expulsion {
+  background: linear-gradient(135deg, #444, #555) !important;
+  color: #ffffff !important;
+  border: 2px solid #666 !important;
+}
+
+.btn-cancel-expulsion:hover {
+  background: linear-gradient(135deg, #555, #666) !important;
+  border-color: #888 !important;
+  box-shadow: 0 0 15px rgba(100, 100, 100, 0.4) !important;
+}
+
+.btn-confirm-expulsion {
+  background: linear-gradient(135deg, #cc0000, #990000) !important;
+  color: #ffffff !important;
+  border: 2px solid #ff3333 !important;
+  box-shadow: 0 4px 12px rgba(204, 0, 0, 0.5) !important;
+  font-weight: 700 !important;
+  letter-spacing: 1px !important;
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-confirm-expulsion::before {
+  content: '⚽ ';
+}
+
+.btn-confirm-expulsion::after {
+  content: ' ⚽';
+}
+
+.btn-confirm-expulsion:hover {
+  background: linear-gradient(135deg, #ff0000, #cc0000) !important;
+  transform: translateY(-2px) !important;
+  box-shadow: 0 8px 25px rgba(204, 0, 0, 0.7), 0 0 20px rgba(204, 0, 0, 0.5) !important;
+  border-color: #ffffff !important;
+}
+
+.delete-modal-image {
   width: 100px;
   height: 100px;
+  border-radius: 50%;
+  border: 3px solid #ffd700;
   object-fit: cover;
-  margin-top: 10px;
-  border-radius: 10px;
-  border: 2px solid #ccc;
-}
-.profile-pic{
-  width: 60px;
-  height: 60px;
-  border-radius: 50px;
-  border: solid rgb(0, 0, 0);
-}
-.letra2p{
-  font-family: Cambria, Cochin, Georgia, Times, 'Times New Roman', serif;
-  margin-left: 10px;
-}
-
-.nivel-container {
-  max-width: 420px;
-  margin: 1px auto;
-  padding: 5px;
-  border-radius: 20px;
-  font-family: 'Rajdhani', sans-serif;
-  color: #fff;
-  text-align: center;
-  position: relative;
-  overflow: hidden;
-}
-
-.nivel-titulo {
-  font-size: 30px;
-  color: #ffd700;
   margin-bottom: 20px;
-  position: relative;
-  z-index: 1;
-  text-shadow: 0 0 6px rgba(255, 215, 0, 0.6);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3), 0 0 15px rgba(255, 215, 0, 0.2);
 }
 
-.barra-progreso {
-  width: 100%;
-  height: 26px;
-  background-color: #444;
-  border: 1px solid #888;
-  border-radius: 30px;
-  overflow: hidden;
-  position: relative;
-  z-index: 1;
-}
-
-.progreso {
-  height: 100%;
-  background: linear-gradient(
-    90deg,
-    #ffd700 0%,
-    #fff3b0 50%,
-    #ffd700 100%
-  );
-  background-size: 200% 100%;
-  animation: shineProgress 2s linear infinite;
-  border-radius: 30px 0 0 30px;
-  transition: width 0.6s ease-in-out;
-  box-shadow: 0 0 10px rgba(255, 215, 0, 0.6);
-}
-
-@keyframes shineProgress {
-  0% {
-    background-position: 200% 0;
-  }
-  100% {
-    background-position: -200% 0;
-  }
-}
-
-.nivel-detalle {
-  font-size: 16px;
-  color: #ccc;
-  margin-top: 14px;
-  position: relative;
-  z-index: 1;
-  letter-spacing: 1px;
-}
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background-color: rgba(0, 0, 0, 0.7); /* Fondo semitransparente */
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 9999;
-  backdrop-filter: blur(5px); /* Efecto de desenfoque */
-}
-
-.modal {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 90%;
-  background-color: rgba(0, 0, 0, 0.7); /* Fondo semitransparente */
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 9999; /* Asegúrate de que esté por encima de otros elementos */
-}
-
-.modal-conten2 {
-  background-color: #000000; 
-  padding: 6rem;
-  border-radius: 10px;
-  max-width: 500px;
-  width: 90%;
-  box-shadow: 0 0 15px rgba(0, 0, 0, 0.5);
-  z-index: 10000; 
-  text-align: center;
-}
-
-.modal-title {
-  color: #d4af37;
-  font-size: 1.4rem;
-  margin-bottom: 16px;
-}
-
-.modal-text {
-  color: #eaeaea;
-  margin-bottom: 12px;
-}
-
-.modal-label {
-  display: block;
-  margin: 12px 0 4px;
-  color: #ccc;
-  font-weight: bold;
-}
-
-.modal-select,
-.modal-textarea {
-  width: 100%;
-  padding: 10px;
-  border-radius: 8px;
-  border: 1px solid #555;
-  background-color: #2a2a2a;
-  color: #fff;
-  font-size: 0.95rem;
-  transition: border 0.3s;
-}
-
-.modal-select:focus,
-.modal-textarea:focus {
-  border: 1px solid #d4af37;
-  outline: none;
-}
-
-.modal-buttons {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 20px;
-}
-
-.modal-button {
-  padding: 10px 16px;
-  border-radius: 8px;
-  font-weight: bold;
-  cursor: pointer;
-  transition: all 0.3s;
-  font-size: 0.95rem;
-  border: none;
-}
-
-.modal-button-send {
-  background-color: #d4af37;
-  color: #1a1a1a;
-}
-
-.modal-button-send:hover {
-  background-color: #f5d76e;
-}
-
-.modal-button-cancel {
-  background-color: transparent;
-  color: #ccc;
-  border: 1px solid #555;
-}
-
-.modal-button-cancel:hover {
-  background-color: #333;
-  color: #fff;
-  border-color: #777;
-}
-
-/* Animación al mostrar el modal */
-@keyframes fadeInUp {
-  0% {
+@keyframes slideUpModal {
+  from {
     opacity: 0;
-    transform: translateY(20px);
+    transform: translateY(40px);
   }
-  100% {
+  to {
     opacity: 1;
     transform: translateY(0);
   }
 }
 
-
-
-@media (min-width: 320px) and (max-width: 480px) {
-
-  .team-leader {
-max-width: 50vw;
-min-width: 100vw;
-font-family: 'Arial', sans-serif;
-padding: 1rem;
-background-image: url("../assets/imagenes/cancha.jpg"); 
-background-repeat: no-repeat;
-background-size: cover; /* Esto asegura que la imagen cubra todo el contenedor */
-color: #fff;
-border-radius: 10px;
-color: black;
-z-index:-6; /* Desenfoque de la imagen */
-border: solid white;
-}
-
-
-.header {
-  text-align: center;
-  background-color: rgba(3, 0, 0, 0.822);
-  padding: 0rem;
-  border-radius: 10px;
-  color: white;
-}
-
-
-
-.logo-container {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding-top: 1rem;
-  padding-right: 0rem
-  
-}
-
-.logo {
-  width: 40%;
-  height: 20%;
-  object-fit: cover; /* rellena el espacio sin deformarse */
-  border-radius: 50%; /* círculo perfecto */
-  border: 3px solid #ffe100; /* color verde estilo pro, puedes cambiarlo */
-  background-color: #fff;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  box-shadow: 0 0 12px #ffe100;
-
-}
-
-.epic-banner {
-  text-align: center;
-  padding: 1rem 2.1rem;
-  background-color: transparent;
-  max-width: 5%;
-  min-width: 10%;
-}
-
-.epic-name {
-  font-family:initial;
-  color: #ffffff; /* Dorado */
-  text-shadow:
-    1px 1px 0 #000000,
-    2px 2px 0 #ffcc00,
-    3px 3px 4px #000;
-  letter-spacing: 0rem;
-  text-transform: uppercase;
-  padding-left: 1%;
-  padding-right: 10%;
-  font-size: 1.3rem;
-}
-
-.description {
-  font-size: 1rem;
-  color: #bcbcbc; /* más notorio que #ccc pero aún sutil */
-  font-style: italic;
-  margin-top: 0%;
-  border: solid transparent;
-  padding: 0rem 0rem;
-  font-family: Cambria, Cochin, Georgia, Times, 'Times New Roman', serif;
-}
-
-
-.miembros_style {
-  font-weight: bold;
-  font-size: 1rem;
-  color: #fff7f7;
-  border-top: solid white;
-  border-bottom: solid white;
-  padding: 0rem;
-  margin-top: 150%;
-  margin-right: 1rem;
-}
-
-
-.caja_hijo{
-  margin-left: 0rem; 
-}
-
-
-.chat-section {
-  margin-top: 0%;
-  padding: 2rem;
-  background-color: #000000;
-  border-radius: 10px;
-}
-
-.chat-box {
-  max-height: 80%;
-  max-width: 200%;
-  overflow-y: auto;
-  margin-bottom: 0%;
-  padding: 1rem;
-  
-}
-
-.chat-message {
-  background-color: #1a1a1a;
-  border: 1px solid #333;
-  border-left: 4px solid transparent;
-  border-radius: 12px;
-  padding: 14px;
-  margin-bottom: 18px;
-  color: #fff;
-  position: relative;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  transition: all 0.3s ease;
+.modal-close-btn {
+  position: absolute;
+  top: 15px;
+  right: 15px;
+  background: none;
+  border: none;
+  font-size: 28px;
+  color: #888;
   cursor: pointer;
-  width: 100%;
-  /* 🛠 Estas líneas son clave para textos largos */
-  word-wrap: break-word;
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-}
-
-.chat-message:hover {
-  border-color: #d4af37; /* dorado */
-  border-left: 4px solid #d4af37;
-  background-color: #222;
-  transform: scale(1.015);
-}
-
-.message-header {
+  transition: all 0.3s ease;
+  width: 35px;
+  height: 35px;
   display: flex;
   align-items: center;
-  margin-bottom: 5px;
-}
-
-
-.sender-name {
-  color: #ffffff; /* dorado */
-  font-weight: bold;
-  margin-right: 0%;
-  font-size: 15px;
-}
-
-.timestamp {
-  display: none;
-}
-
-
-.message-content {
-  font-size: 1rem;
-  color: #eee;
-  padding-left: 0%;
-  position: relative;
-  margin-left: 0%;
-}
-
-
-.members-section {
-  margin-top: 0%;
-}
-
-
-
-
-.logo-container {
-  display: flex;
   justify-content: center;
-  align-items: center;
-  padding-top: 50px;
-  
 }
 
-.logo {
-  width: 15vh;
-  height: 15vh;
-  object-fit: cover; /* rellena el espacio sin deformarse */
-  border-radius: 50%; /* círculo perfecto */
-  border: 3px solid #ffe100; /* color verde estilo pro, puedes cambiarlo */
-  background-color: #fff;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  box-shadow: 0 0 12px #ffe100;
-
+.modal-close-btn:hover {
+  color: #ffd700;
+  transform: rotate(90deg) scale(1.2);
 }
 
+.delete-modal-content {
+  text-align: center;
+}
+
+.delete-modal-image {
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  border: 3px solid #ffd700;
+  object-fit: cover;
+  margin-bottom: 20px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3), 0 0 15px rgba(255, 215, 0, 0.2);
+}
+
+.delete-modal h2 {
+  font-size: 1.5rem;
+  color: #ffffff;
+  margin-bottom: 12px;
+}
+
+.delete-confirmation-text {
+  font-size: 1rem;
+  color: #bbb;
+  margin-bottom: 25px;
+}
+
+.delete-modal-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.btn-cancel {
+  flex: 1;
+  padding: 12px;
+  background: linear-gradient(135deg, #444, #555);
+  color: #ffffff;
+  border: 2px solid #666;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.btn-cancel:hover {
+  background: linear-gradient(135deg, #555, #666);
+  border-color: #888;
+  transform: translateY(-2px);
+}
+
+.btn-confirm-delete {
+  flex: 1;
+  padding: 12px;
+  background: linear-gradient(135deg, #ff4444, #cc0000);
+  color: #ffffff;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  box-shadow: 0 4px 12px rgba(255, 68, 68, 0.3);
+}
+
+.btn-confirm-delete:hover {
+  background: linear-gradient(135deg, #ff6b6b, #ff0000);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(255, 68, 68, 0.5);
+}
 
 .modal {
   position: fixed;
@@ -2097,750 +1678,518 @@ border: solid white;
   left: 0;
   width: 100%;
   height: 100%;
-  background-color: rgba(0, 0, 0, 0.7); /* Fondo semitransparente */
+  background: rgba(0, 0, 0, 0.85);
   display: flex;
   justify-content: center;
   align-items: center;
-  z-index: 9999; /* Asegúrate de que esté por encima de otros elementos */
-}
-
-.modal-content{
-
-  background-color: #ffffff; 
-  padding: 0rem;
-  border-radius: 10px;
-  max-width: 500px;
-  width: 90%;
-  box-shadow: 0 0 15px rgba(0, 0, 0, 0.5);
-  z-index: 10000; 
-  text-align: center;
-}
-
-
-
-
-}
-
-
-
-
-@media (min-width: 481px) and (max-width: 600px) {
-
-  .team-leader {
-max-width: 50vw;
-min-width: 100vw;
-font-family: 'Arial', sans-serif;
-padding: 1rem;
-background-image: url("../assets/imagenes/cancha.jpg"); 
-background-repeat: no-repeat;
-background-size: cover; /* Esto asegura que la imagen cubra todo el contenedor */
-color: #fff;
-border-radius: 10px;
-color: black;
-z-index:-6; /* Desenfoque de la imagen */
-border: solid white;
-}
-
-
-.header {
-  text-align: center;
-  background-color: rgba(3, 0, 0, 0.822);
-  padding: 0rem;
-  border-radius: 10px;
-  color: white;
-}
-
-
-
-.logo-container {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding-top: 1rem;
-  padding-right: 0rem
-  
-}
-
-.logo {
-  width: 40%;
-  height: 20%;
-  object-fit: cover; /* rellena el espacio sin deformarse */
-  border-radius: 50%; /* círculo perfecto */
-  border: 3px solid #ffe100; /* color verde estilo pro, puedes cambiarlo */
-  background-color: #fff;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  box-shadow: 0 0 12px #ffe100;
-
-}
-
-.epic-banner {
-  text-align: center;
-  padding: 1rem 7rem;
-  background-color: transparent;
-  max-width: 5%;
-  min-width: 10%;
-}
-
-.epic-name {
-  font-family:initial;
-  color: #ffffff; /* Dorado */
-  text-shadow:
-    1px 1px 0 #000000,
-    2px 2px 0 #ffcc00,
-    3px 3px 4px #000;
-  letter-spacing: 0rem;
-  text-transform: uppercase;
-  padding-left: 1%;
-  padding-right: 10%;
-  font-size: 1.5rem;
-}
-
-.description {
-  font-size: 1.5rem;
-  color: #bcbcbc; /* más notorio que #ccc pero aún sutil */
-  font-style: italic;
-  margin-top: 0%;
-  border: solid transparent;
-  padding: 0rem 0rem;
-  font-family: Cambria, Cochin, Georgia, Times, 'Times New Roman', serif;
-}
-
-
-.miembros_style {
-  font-weight: bold;
-  font-size: 1rem;
-  color: #fff7f7;
-  border-top: solid white;
-  border-bottom: solid white;
-  padding: 0rem;
-  margin-top: 150%;
-  margin-right: 1rem;
-}
-
-
-.caja_hijo{
-  margin-left: 0rem; 
-}
-
-
-.chat-section {
-  margin-top: 0%;
-  padding: 2rem;
-  background-color: #000000;
-  border-radius: 10px;
-}
-
-.chat-box {
-  max-height: 80%;
-  max-width: 200%;
-  overflow-y: auto;
-  margin-bottom: 0%;
-  padding: 1rem;
-  
-}
-
-.chat-message {
-  background-color: #1a1a1a;
-  border: 1px solid #333;
-  border-left: 4px solid transparent;
-  border-radius: 12px;
-  padding: 14px;
-  margin-bottom: 18px;
-  color: #fff;
-  position: relative;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  transition: all 0.3s ease;
-  cursor: pointer;
-  width: 100%;
-  /* 🛠 Estas líneas son clave para textos largos */
-  word-wrap: break-word;
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-}
-
-.chat-message:hover {
-  border-color: #d4af37; /* dorado */
-  border-left: 4px solid #d4af37;
-  background-color: #222;
-  transform: scale(1.015);
-}
-
-.message-header {
-  display: flex;
-  align-items: center;
-  margin-bottom: 5px;
-}
-
-
-.sender-name {
-  color: #ffffff; /* dorado */
-  font-weight: bold;
-  margin-right: 0%;
-  font-size: 15px;
-}
-
-.timestamp {
-  display: none;
-}
-
-
-.message-content {
-  font-size: 1rem;
-  color: #eee;
-  padding-left: 0%;
-  position: relative;
-  margin-left: 0%;
-}
-
-
-.members-section {
-  margin-top: 0%;
-}
-
-
-
-
-.logo-container {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding-top: 50px;
-  
-}
-
-.logo {
-  width: 15vh;
-  height: 15vh;
-  object-fit: cover; /* rellena el espacio sin deformarse */
-  border-radius: 50%; /* círculo perfecto */
-  border: 3px solid #ffe100; /* color verde estilo pro, puedes cambiarlo */
-  background-color: #fff;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  box-shadow: 0 0 12px #ffe100;
-
-}
-
-
-
-}
-@media (min-width: 601px) and (max-width: 768px) {
-
-  .team-leader {
-max-width: 50vw;
-min-width: 100vw;
-font-family: 'Arial', sans-serif;
-padding: 1rem;
-background-image: url("../assets/imagenes/cancha.jpg"); 
-background-repeat: no-repeat;
-background-size: cover; /* Esto asegura que la imagen cubra todo el contenedor */
-color: #fff;
-border-radius: 10px;
-color: black;
-z-index:-6; /* Desenfoque de la imagen */
-border: solid white;
-}
-
-
-.header {
-  text-align: center;
-  background-color: rgba(3, 0, 0, 0.822);
-  padding: 0rem;
-  border-radius: 10px;
-  color: white;
-}
-
-
-
-.logo-container {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding-top: 1rem;
-  padding-right: 0rem
-  
-}
-
-.logo {
-  width: 40%;
-  height: 20%;
-  object-fit: cover; /* rellena el espacio sin deformarse */
-  border-radius: 50%; /* círculo perfecto */
-  border: 3px solid #ffe100; /* color verde estilo pro, puedes cambiarlo */
-  background-color: #fff;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  box-shadow: 0 0 12px #ffe100;
-
-}
-
-.epic-banner {
-  text-align: center;
-  padding: 1rem 5rem;
-  background-color: transparent;
-  max-width: 5%;
-  min-width: 10%;
-}
-
-.epic-name {
-  font-family:initial;
-  color: #ffffff; /* Dorado */
-  text-shadow:
-    1px 1px 0 #000000,
-    2px 2px 0 #ffcc00,
-    3px 3px 4px #000;
-  letter-spacing: 0rem;
-  text-transform: uppercase;
-  padding-left: 1%;
-  padding-right: 10%;
-  font-size: 2rem;
-}
-
-.description {
-  font-size: 2rem;
-  color: #bcbcbc; /* más notorio que #ccc pero aún sutil */
-  font-style: italic;
-  margin-top: 0%;
-  border: solid transparent;
-  padding: 0rem 0rem;
-  font-family: Cambria, Cochin, Georgia, Times, 'Times New Roman', serif;
-}
-
-
-.miembros_style {
-  font-weight: bold;
-  font-size: 1rem;
-  color: #fff7f7;
-  border-top: solid white;
-  border-bottom: solid white;
-  padding: 0rem;
-  margin-top: 150%;
-  margin-right: 1rem;
-}
-
-
-.caja_hijo{
-  margin-left: 10rem; 
-}
-
-
-.chat-section {
-  margin-top: 0%;
-  padding: 2rem;
-  background-color: #000000;
-  border-radius: 10px;
-}
-
-.chat-box {
-  max-height: 80%;
-  max-width: 200%;
-  overflow-y: auto;
-  margin-bottom: 0%;
-  padding: 1rem;
-  
-}
-
-.chat-message {
-  background-color: #1a1a1a;
-  border: 1px solid #333;
-  border-left: 4px solid transparent;
-  border-radius: 12px;
-  padding: 14px;
-  margin-bottom: 18px;
-  color: #fff;
-  position: relative;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  transition: all 0.3s ease;
-  cursor: pointer;
-  width: 100%;
-  /* 🛠 Estas líneas son clave para textos largos */
-  word-wrap: break-word;
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-}
-
-.chat-message:hover {
-  border-color: #d4af37; /* dorado */
-  border-left: 4px solid #d4af37;
-  background-color: #222;
-  transform: scale(1.015);
-}
-
-.message-header {
-  display: flex;
-  align-items: center;
-  margin-bottom: 5px;
-}
-
-
-.sender-name {
-  color: #ffffff; /* dorado */
-  font-weight: bold;
-  margin-right: 0%;
-  font-size: 15px;
-}
-
-.timestamp {
-  display: none;
-}
-
-
-.message-content {
-  font-size: 1rem;
-  color: #eee;
-  padding-left: 0%;
-  position: relative;
-  margin-left: 0%;
-}
-
-
-.members-section {
-  margin-top: 0%;
-}
-
-
-
-
-.logo-container {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding-top: 50px;
-  
-}
-
-.logo {
-  width: 15vh;
-  height: 15vh;
-  object-fit: cover; /* rellena el espacio sin deformarse */
-  border-radius: 50%; /* círculo perfecto */
-  border: 3px solid #ffe100; /* color verde estilo pro, puedes cambiarlo */
-  background-color: #fff;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  box-shadow: 0 0 12px #ffe100;
-
-}
-
-}
-@media (min-width: 769px) and (max-width: 900px) {
-  .team-leader {
-max-width: 50vw;
-min-width: 100vw;
-font-family: 'Arial', sans-serif;
-padding: 1rem;
-background-image: url("../assets/imagenes/cancha.jpg"); 
-background-repeat: no-repeat;
-background-size: cover; /* Esto asegura que la imagen cubra todo el contenedor */
-color: #fff;
-border-radius: 10px;
-color: black;
-z-index:-6; /* Desenfoque de la imagen */
-border: solid white;
-}
-
-
-.header {
-  text-align: center;
-  background-color: rgba(3, 0, 0, 0.822);
-  padding: 0rem;
-  border-radius: 10px;
-  color: white;
-}
-
-
-
-.logo-container {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding-top: 1rem;
-  padding-right: 0rem
-  
-}
-
-.logo {
-  width: 50%;
-  height: 50%;
-  object-fit: cover; /* rellena el espacio sin deformarse */
-  border-radius: 50%; /* círculo perfecto */
-  border: 3px solid #ffe100; /* color verde estilo pro, puedes cambiarlo */
-  background-color: #fff;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  box-shadow: 0 0 12px #ffe100;
-
-}
-
-.epic-banner {
-  text-align: center;
-  padding: 1rem 5rem;
-  background-color: transparent;
-  max-width: 5%;
-  min-width: 10%;
-}
-
-.epic-name {
-  font-family:initial;
-  color: #ffffff; /* Dorado */
-  text-shadow:
-    1px 1px 0 #000000,
-    2px 2px 0 #ffcc00,
-    3px 3px 4px #000;
-  letter-spacing: 0rem;
-  text-transform: uppercase;
-  padding-left: 1%;
-  padding-right: 10%;
-  font-size: 3rem;
-}
-
-.description {
-  font-size: 2.5rem;
-  color: #bcbcbc; /* más notorio que #ccc pero aún sutil */
-  font-style: italic;
-  margin-top: 0%;
-  border: solid transparent;
-  padding: 0rem 0rem;
-  font-family: Cambria, Cochin, Georgia, Times, 'Times New Roman', serif;
-}
-
-
-.miembros_style {
-  font-weight: bold;
-  font-size: 1rem;
-  color: #fff7f7;
-  border-top: solid white;
-  border-bottom: solid white;
-  padding: 0rem;
-  margin-top: 150%;
-  margin-right: 5rem;
-}
-
-
-.caja_hijo{
-  margin-left: 10rem; 
-}
-
-
-.chat-section {
-  margin-top: 0%;
-  padding: 2rem;
-  background-color: #000000;
-  border-radius: 10px;
-}
-
-.chat-box {
-  max-height: 80%;
-  max-width: 200%;
-  overflow-y: auto;
-  margin-bottom: 0%;
-  padding: 1rem;
-  
-}
-
-.chat-message {
-  background-color: #1a1a1a;
-  border: 1px solid #333;
-  border-left: 4px solid transparent;
-  border-radius: 12px;
-  padding: 14px;
-  margin-bottom: 18px;
-  color: #fff;
-  position: relative;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  transition: all 0.3s ease;
-  cursor: pointer;
-  width: 100%;
-  /* 🛠 Estas líneas son clave para textos largos */
-  word-wrap: break-word;
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-}
-
-.chat-message:hover {
-  border-color: #d4af37; /* dorado */
-  border-left: 4px solid #d4af37;
-  background-color: #222;
-  transform: scale(1.015);
-}
-
-.message-header {
-  display: flex;
-  align-items: center;
-  margin-bottom: 5px;
-}
-
-
-.sender-name {
-  color: #ffffff; /* dorado */
-  font-weight: bold;
-  margin-right: 0%;
-  font-size: 15px;
-}
-
-.timestamp {
-  display: none;
-}
-
-
-.message-content {
-  font-size: 1rem;
-  color: #eee;
-  padding-left: 0%;
-  position: relative;
-  margin-left: 0%;
-}
-
-
-.members-section {
-  margin-top: 0%;
-}
-
-
-
-
-.logo-container {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding-top: 50px;
-  
-}
-
-.logo {
-  width: 15vh;
-  height: 15vh;
-  object-fit: cover; /* rellena el espacio sin deformarse */
-  border-radius: 50%; /* círculo perfecto */
-  border: 3px solid #ffe100; /* color verde estilo pro, puedes cambiarlo */
-  background-color: #fff;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  box-shadow: 0 0 12px #ffe100;
-
-}
-}
-
-@media (min-width: 1025px) and (max-width: 1440px) {
-
-
-
-
-}
-@media (min-width: 1441px) and (max-width: 1920px) {
-
-
-
-
-}
-@media (min-width: 1921px) and (max-width: 2560px) {
-
-
-
-
-}
-@media (min-width: 2561px) and (max-width: 3840px) {
-
-
-
-
-}
-@media (min-width: 3841px) and (max-width: 5120px) {
-
-
-
-
-}
-.modal-content2{
-
+  z-index: 1000;
   padding: 20px;
-  min-width: 40%;
-}
-.button_accept-btn2 {
-  font-family: cursive;
-  background-color: #28a745; /* verde bonito */
-  color: white;
-  border: none;
-  padding: 10px 20px;
-  border-radius: 12px;
-  font-size: 16px;
-  cursor: pointer;
-  box-shadow: 0 4px 8px rgba(0,0,0,0.2);
-  transition: background-color 0.3s ease, transform 0.2s ease;
+  backdrop-filter: blur(4px);
 }
 
-.button_accept-btn2:hover {
-  background-color: #218838;
-  transform: scale(1.05);
-}
-
-.button_accept-btn2:active {
-  transform: scale(0.95);
-  background-color: #1e7e34;
-}
-.modal-content3 {
-  background-color: #201e2f;
-  display: flex;
-  flex-direction: column;
-  gap: 16px; /* separación entre los elementos */
-  padding: 24px 32px;
-  border: 2px solid rgb(255, 213, 0); /* borde más visible */
-  border-radius: 16px; /* esquinas redondeadas */
-  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.3); /* sombra para dar profundidad */
-  justify-content: center;
-  align-items: center;
-  color: white;
-  max-width: 500px;
-  margin: auto;
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-}
-.modal-content6 {
-  background: linear-gradient(135deg, #1c1c1c, #2e2e2e);
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  padding: 28px 36px;
-  border: 2px solid #ffffff22;
-  border-radius: 20px;
-  box-shadow: 0 10px 25px rgba(255, 255, 255, 0.05);
-  justify-content: center;
-  align-items: center;
-  color: #f5f5f5;
-  max-width: 550px;
-  margin: auto;
-  font-family: 'Poppins', sans-serif;
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
-}
-
-.modal-content6:hover {
-  transform: translateY(-5px);
-  box-shadow: 0 14px 30px rgba(255, 255, 255, 0.1);
-}
-
-.galeria-link-btn {
-  display: inline-block;
-  margin-top: 12px;
-  margin-bottom: 10px;
-  border: none;
-  background: none;
-  cursor: pointer;
+.modal-content {
+  background: linear-gradient(135deg, #1c1c1c, #2a2a2a);
+  border-radius: 15px;
   padding: 0;
-  transition: box-shadow 0.2s;
-}
-.galeria-link-btn:focus,
-.galeria-link-btn:hover {
-  box-shadow: 0 0 10px #ffd700;
-  outline: none;
+  max-width: 600px;
+  width: 100%;
+  max-height: 80vh;
+  overflow-y: auto;
+  border: 2px solid rgba(255, 215, 0, 0.3);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 215, 0, 0.2);
+  animation: slideUpModal 0.4s ease-out;
 }
 
-.galeria-icon {
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 25px;
+  border-bottom: 2px solid rgba(255, 215, 0, 0.2);
+  background: rgba(0, 0, 0, 0.3);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.modal-header h3 {
+  font-size: 1.5rem;
+  color: #ffd700;
+  margin: 0;
+  text-shadow: 0 0 8px rgba(255, 215, 0, 0.2);
+}
+
+.btn-modal-close {
+  background: none;
+  border: none;
+  font-size: 24px;
+  color: #888;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  width: 35px;
+  height: 35px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-modal-close:hover {
+  color: #ffd700;
+  transform: rotate(90deg) scale(1.15);
+}
+
+.sin-solicitudes {
+  text-align: center;
+  color: #888;
+  font-size: 1rem;
+  padding: 50px 30px;
+  margin: 20px;
+  background: rgba(68, 68, 68, 0.2);
+  border-radius: 12px;
+  border: 2px dashed rgba(255, 215, 0, 0.2);
+}
+
+.icon-empty {
+  width: 48px;
+  height: 48px;
+  margin-bottom: 12px;
+  opacity: 0.5;
+}
+
+.request-list {
+  list-style: none;
+  padding: 20px;
+}
+
+.request-list::-webkit-scrollbar {
+  width: 8px;
+}
+
+.request-list::-webkit-scrollbar-track {
+  background: rgba(100, 100, 100, 0.1);
+  border-radius: 4px;
+}
+
+.request-list::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #ffd700, #ffa500);
+  border-radius: 4px;
+}
+
+.request-list::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #ffa500, #ff8c00);
+}
+
+.request-item {
+  background: linear-gradient(135deg, rgba(50, 50, 50, 0.8), rgba(30, 30, 30, 0.8));
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  transition: all 0.3s ease;
+  border: 1px solid rgba(255, 215, 0, 0.2);
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.request-item::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 215, 0, 0.1), transparent);
+  transition: left 0.6s ease;
+}
+
+.request-item:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(255, 215, 0, 0.25);
+  border-color: rgba(255, 215, 0, 0.4);
+  background: linear-gradient(135deg, rgba(60, 60, 60, 0.9), rgba(40, 40, 40, 0.9));
+}
+
+.request-item:hover::before {
+  left: 100%;
+}
+
+.request-user {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+}
+
+.profile-pic {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  border: 2px solid #ffd700;
+  object-fit: cover;
+  box-shadow: 0 0 8px rgba(255, 215, 0, 0.2);
+}
+
+.user-name {
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.request-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.btn-accept {
+  padding: 8px 14px;
+  background: linear-gradient(135deg, #ffd700, #ffa500);
+  color: #1c1c1c;
+  border: none;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  box-shadow: 0 2px 8px rgba(255, 215, 0, 0.2);
+}
+
+.btn-accept:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(255, 215, 0, 0.4);
+}
+
+.btn-reject {
+  padding: 8px 14px;
+  background: linear-gradient(135deg, #ff4444, #cc0000);
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  box-shadow: 0 2px 8px rgba(255, 107, 107, 0.2);
+}
+
+.btn-reject:hover {
+  background: linear-gradient(135deg, #ff6b6b, #ff0000);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(255, 107, 107, 0.4);
+}
+
+.btn-modal-close-bottom {
+  width: 100%;
+  padding: 14px;
+  background: linear-gradient(135deg, #444, #555);
+  color: #ffffff;
+  border: 2px solid rgba(255, 215, 0, 0.3);
+  border-radius: 0 0 15px 15px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.btn-modal-close-bottom:hover {
+  background: linear-gradient(135deg, #ffd700, #ffa500);
+  color: #1c1c1c;
+  border-color: #ffd700;
+}
+.opciones-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  backdrop-filter: blur(4px);
+}
+
+.opciones-content {
+  position: relative;
+  background: linear-gradient(135deg, #1c1c1c, #2a2a2a);
+  border: 2px solid #ffd700;
+  padding: 40px 35px;
+  border-radius: 15px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6), 0 0 30px rgba(255, 215, 0, 0.3);
+  text-align: center;
+  max-width: 350px;
+  animation: slideUpModal 0.4s ease-out;
+}
+
+.opciones-content h3 {
+  font-size: 1.5rem;
+  color: #ffd700;
+  margin-bottom: 25px;
+  margin-top: 0;
+  text-shadow: 0 0 8px rgba(255, 215, 0, 0.2);
+}
+
+.cerrar {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  background: none;
+  border: none;
+  font-size: 28px;
+  color: #888;
+  cursor: pointer;
+  transition: all 0.3s ease;
   width: 40px;
   height: 40px;
-  object-fit: contain;
-  border-radius: 8px;
-  transition: transform 0.2s, box-shadow 0.2s;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-  background-color: rgb(139, 139, 139);
-}
-.galeria-link-btn:hover .galeria-icon {
-  transform: scale(1.12) rotate(-6deg);
-  box-shadow: 0 0 16px #ffd700;
-  background: #fffbe6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
+.cerrar:hover {
+  transform: scale(1.2) rotate(90deg);
+  color: #ffd700;
+}
+
+.opcion-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 14px 20px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  margin: 12px 0;
+  font-weight: 600;
+  font-size: 0.95rem;
+  cursor: pointer;
+  width: 100%;
+  transition: all 0.3s ease;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.opcion-btn .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.btn-torneos-modal {
+  background: linear-gradient(135deg, #ffd700 0%, #ffed4e 50%, #ffd700 100%);
+  color: #1c1c1c;
+  border: 3px solid #ffffff;
+  box-shadow: 0 4px 15px rgba(255, 215, 0, 0.25), inset 0 0 8px rgba(255, 255, 255, 0.15);
+  position: relative;
+  overflow: hidden;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+}
+
+.btn-torneos-modal::before {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.2), transparent);
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+
+.btn-torneos-modal:hover {
+  background: linear-gradient(135deg, #ffed4e 0%, #ffd700 50%, #ffed4e 100%);
+  box-shadow: 0 8px 25px rgba(255, 215, 0, 0.35), inset 0 0 12px rgba(255, 255, 255, 0.2);
+  transform: scale(1.12) translateY(-5px);
+  border-color: #1c1c1c;
+}
+
+.btn-torneos-modal:hover::before {
+  opacity: 1;
+}
+.btn-partidos-modal {
+  background: linear-gradient(135deg, #0052cc 0%, #4a90e2 50%, #0052cc 100%);
+  color: #ffffff;
+  border: 3px solid #ffffff;
+  box-shadow: 0 4px 15px rgba(0, 82, 204, 0.25), inset 0 0 8px rgba(255, 255, 255, 0.15);
+  position: relative;
+  overflow: hidden;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+}
+
+.btn-partidos-modal::before {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.2), transparent);
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+
+.btn-partidos-modal:hover {
+  background: linear-gradient(135deg, #4a90e2 0%, #0052cc 50%, #4a90e2 100%);
+  box-shadow: 0 8px 25px rgba(0, 82, 204, 0.35), inset 0 0 12px rgba(255, 255, 255, 0.2);
+  transform: scale(1.12) translateY(-5px);
+  border-color: #ffffff;
+}
+
+.btn-partidos-modal:hover::before {
+  opacity: 1;
+}
+.btn-finalizados-modal {
+  background: linear-gradient(135deg, #c70000 0%, #ff3333 50%, #c70000 100%);
+  color: #ffffff;
+  border: 3px solid #ffffff;
+  box-shadow: 0 4px 15px rgba(199, 0, 0, 0.25), inset 0 0 8px rgba(255, 255, 255, 0.15);
+  position: relative;
+  overflow: hidden;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+}
+
+.btn-finalizados-modal::before {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.2), transparent);
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+
+.btn-finalizados-modal:hover {
+  background: linear-gradient(135deg, #ff3333 0%, #c70000 50%, #ff3333 100%);
+  box-shadow: 0 8px 25px rgba(199, 0, 0, 0.35), inset 0 0 12px rgba(255, 255, 255, 0.2);
+  transform: scale(1.12) translateY(-5px);
+  border-color: #ffffff;
+}
+
+.btn-finalizados-modal:hover::before {
+  opacity: 1;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .header-top {
+    flex-direction: column;
+    text-align: center;
+    gap: 20px;
+  }
+
+  .logo-container {
+    display: flex;
+    justify-content: center;
+  }
+
+  .logo {
+    width: 100px;
+    height: 100px;
+  }
+
+  .epic-name {
+    font-size: 1.8rem;
+  }
+
+  .header-controls {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .header-icons {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .btn-buzon .btn-label {
+    display: none;
+  }
+
+  .btn-buzon {
+    width: 50px;
+    justify-content: center;
+  }
+
+  .submenu-section {
+    flex-direction: column;
+  }
+
+  .btn-principal {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .member-item {
+    flex-wrap: wrap;
+  }
+
+  .request-item {
+    flex-wrap: wrap;
+  }
+
+  .request-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .modal-content {
+    max-height: 90vh;
+  }
+
+  .delete-modal {
+    width: 85%;
+    padding: 30px 20px;
+  }
+}
+
+@media (max-width: 480px) {
+  .padre {
+    margin-top: 40%;
+    padding: 10px;
+  }
+
+  .team-leader {
+    border-radius: 10px;
+  }
+
+  .header {
+    padding: 20px;
+  }
+
+  .epic-name {
+    font-size: 1.4rem;
+    letter-spacing: 1px;
+  }
+
+  .members-section {
+    padding: 20px;
+  }
+
+  .section-title {
+    font-size: 1.4rem;
+  }
+
+  .modal-header h3 {
+    font-size: 1.2rem;
+  }
+
+  .btn-principal {
+    padding: 12px 20px;
+    font-size: 0.85rem;
+  }
+}
 </style>

@@ -1,52 +1,66 @@
-from datetime import datetime
-from fastapi import FastAPI,UploadFile,File ,Form , Depends, HTTPException, Query,WebSocket
+# Unifica todas las importaciones en un solo bloque
+import os
+
+import smtplib
+from dotenv import load_dotenv
+from datetime import datetime, timedelta
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+import uuid
+from fastapi import FastAPI, UploadFile, File, Form, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect, status
+from jinja2 import Environment, FileSystemLoader
 from sqlalchemy.orm import Session
 import bcrypt
-from modelo import Registro, SolicitudesIngreso
+from sqlalchemy import and_, desc, or_
+from modelo import CodigoRecuperacion, CodigoRegistro, Enfrentamientos, NotificacionesEquipo, Registro, SolicitudesIngreso, VideoReport
 import uvicorn
 from pydantic import BaseModel
 from fastapi_socketio import SocketManager
 from conexion import engine, get_db
-from modelo import Base, Contacto,Jugador,Contacto_usuarios,Equipos, ReporteUsuario, SolicitudesTorneo,UserVideos,Torneos,partidos,Equipos,Registro,Messages as Mensajes
-from schemas import RegistroBase as clie,LoginRequest, ReporteUsuarioSchema, SolicitudUnirseCreate
-from schemas import ContactForm
-from schemas import Contactousuers
-from modelo import GaleriaEquipo
-from schemas import JugadorForm
-from schemas import DatosTeams,Message
-from modelo import Like
-from modelo import SolicitudUnirse
-from schemas import Torneo,Partidos,DatosTeams
-from typing import List, Optional
+from modelo import Base, Contacto, Jugador, Contacto_usuarios, Equipos, ReporteUsuario, SolicitudesTorneo, UserVideos, Torneos, partidos, Equipos, Registro, Messages as Mensajes
+import modelo
+from schemas import CodigoActualizacionCorreo, CodigoVerificacionRequest, ConfirmarCorreoRequest, CorreoActualizarRequest, CorreoRegistroRequest, CorreoRequest, CreadorResponse, EnfrentamientoResultado, EnfrentamientosTorneoResponse, EquipoConResultado, EquipoResponse, NotificacionEquipoBase, NotificacionEquipoRespuesta, ParticipanteResponse, PartidoFinalizadoResponse, PartidosPaginadosResponse, RegistroBase as clie, LoginRequest, ReporteCreate, ReporteUsuarioSchema, ResultadoEnfrentamiento, ResultadoTorneoCompletoResponse, SolicitudUnion, SolicitudUnirseCreate, StatusTorneoResponse, TorneoResponse, VerificarCodigoRequest, ActualizarContraseñaNuevaRequest, ConfirmarContraseñaRequest, RecuperarContraseñaRequest
+from schemas import ContactForm, Contactousuers, JugadorForm, DatosTeams, Message, Torneo, Partidos, DatosTeams
+from modelo import GaleriaEquipo, Like, SolicitudUnirse
+from typing import Any, Dict, List, Optional
 from fastapi.middleware.cors import CORSMiddleware
-import os
+import random
 import socketio
 import requests
-
+from passlib.context import CryptContext
 from fastapi.staticfiles import StaticFiles
 from fastapi import HTTPException
 import logging
-from sqlalchemy import func
+from sqlalchemy import func, text
+import schemas
 
+# 1. Carga las variables de entorno
+load_dotenv(dotenv_path='correo.env')
+# 2. Define las variables de configuración de correo
+MAIL_USERNAME = os.getenv("MAIL_USERNAME")
+MAIL_PASSWORD = os.getenv("MAIL_PASSWORD")
+MAIL_SERVER = os.getenv("MAIL_SERVER")
+MAIL_PORT = int(os.getenv("MAIL_PORT", 587))
 
+# 3. Define el resto de tu configuración y tu aplicación
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+env = Environment(loader=FileSystemLoader('.'))
 app = FastAPI()
 
-app.mount("/imagenes", StaticFiles(directory="imagenes"), name="imagenes")
+# Resto del código...
+app.mount("/imagenes", StaticFiles(directory="imagenes"), name="x")
 app.mount("/imagenes_cancha_torneos", StaticFiles(directory="imagenes_cancha_torneos"), name="logospartidos")
 app.mount("/imagenescancha", StaticFiles(directory="imagenescancha"), name="imagenescancha")
 app.mount("/logos", StaticFiles(directory="logos"), name="logos")
 app.mount("/logostorneos", StaticFiles(directory="logostorneos"), name="logostorneos")
 app.mount("/logospartidos", StaticFiles(directory="logospartidos"), name="logospartidos")
 app.mount("/logosteams", StaticFiles(directory="logosteams"), name="logosteams")
+app.mount("/static", StaticFiles(directory="logosteams"), name="static")
 app.mount("/media", StaticFiles(directory="media"), name="media")
 app.mount("/micarpeta", StaticFiles(directory="micarpeta"), name="micarpeta")
 app.mount("/videos", StaticFiles(directory="videos"), name="videos")
-
-
-## permisos endpoints
-
 sio = socketio.AsyncServer(
-    cors_allowed_origins=["http://localhost:5173"],  # SOLO el frontend, NO uses '*'
+    cors_allowed_origins=["http://localhost:5173"], 
     async_mode='asgi'
 )
 app.add_middleware(
@@ -55,12 +69,113 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],  
     allow_headers=["*"],  
-    
 )
 Base.metadata.create_all(bind=engine)
-
 connections: list[WebSocket] = []
 
+def enviar_correo_recuperacion(destinatario: str, nombre_usuario: str, codigo: str):
+    try:
+        print(f"Intentando conectar a {MAIL_SERVER}:{MAIL_PORT}")
+        with smtplib.SMTP(MAIL_SERVER, MAIL_PORT) as server:
+            print("Conexión SMTP exitosa. Iniciando TLS...")
+            server.starttls()
+            print("TLS iniciado. Intentando iniciar sesión...")
+            server.login(MAIL_USERNAME, MAIL_PASSWORD)
+            print("Sesión iniciada. Creando y enviando el correo...")
+            
+            template = env.get_template("email_template.html")
+            html_content = template.render(nombre=nombre_usuario, codigo=codigo)
+            msg = MIMEMultipart("alternative")
+            msg["Subject"] = "Código de Recuperación de Contraseña"
+            msg["From"] = MAIL_USERNAME
+            msg["To"] = destinatario
+            msg.attach(MIMEText(html_content, "html"))
+            
+            server.sendmail(MAIL_USERNAME, destinatario, msg.as_string())
+            print("Correo enviado exitosamente.")
+            return True, None
+    except smtplib.SMTPAuthenticationError:
+        error_msg = "Error de autenticación: Verifica la App Password y el usuario."
+        logging.error(error_msg)
+        return False, error_msg
+    except smtplib.SMTPServerDisconnected:
+        error_msg = "El servidor SMTP se desconectó inesperadamente."
+        logging.error(error_msg)
+        return False, error_msg
+    except smtplib.SMTPException as e:
+        error_msg = f"Error SMTP genérico: {e}"
+        logging.error(error_msg)
+        return False, error_msg
+    except Exception as e:
+        error_msg = f"Error inesperado: {e}"
+        logging.error(error_msg)
+        return False, error_msg
+
+# Actualiza el endpoint para usar el nuevo retorno de la función
+@app.post("/solicitar_codigo")
+async def solicitar_codigo(request: CorreoRequest, db: Session = Depends(get_db)):
+    usuario = db.query(Registro).filter(Registro.correo == request.correo).first()
+    if not usuario:
+        raise HTTPException(status_code=404, detail="Si el correo existe, se ha enviado un código de recuperación.")
+
+    # Genera el código y la fecha de expiración
+    codigo = str(random.randint(100000, 999999))
+    codigo_existente = db.query(CodigoRecuperacion).filter(CodigoRecuperacion.correo == request.correo).first()
+    expiracion = datetime.utcnow() + timedelta(minutes=10)
+    
+    # Guarda o actualiza el código en la base de datos
+    if codigo_existente:
+        codigo_existente.codigo = codigo
+        codigo_existente.expiracion = expiracion
+    else:
+        nuevo_codigo = CodigoRecuperacion(
+            correo=request.correo,
+            codigo=codigo,
+            expiracion=expiracion
+        )
+        db.add(nuevo_codigo)
+    
+    db.commit()
+
+    # Llama a la función de envío de correo
+    exito, error_detalle = enviar_correo_recuperacion(request.correo, usuario.nombre, codigo)
+
+    if not exito:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Error al enviar el correo: {error_detalle}")
+
+    return {"mensaje": "Si el correo existe, se ha enviado un código de recuperación."}
+@app.post("/verificar_codigo_recuperacion")
+async def verificar_codigo(request: VerificarCodigoRequest, db: Session = Depends(get_db)):
+    codigo_db = db.query(CodigoRecuperacion).filter(
+        CodigoRecuperacion.correo == request.correo
+    ).first()
+
+    if not codigo_db or codigo_db.codigo != request.codigo or not codigo_db.es_valido():
+        raise HTTPException(status_code=400, detail="Código inválido o expirado.")
+
+    return {"mensaje": "Código verificado exitosamente."}
+# Modifica el endpoint de recuperar_contraseña para que actualice la contraseña
+@app.post("/recuperar_contraseña")
+async def recuperar_contraseña(request: RecuperarContraseñaRequest, db: Session = Depends(get_db)):
+    codigo_db = db.query(CodigoRecuperacion).filter(
+        CodigoRecuperacion.correo == request.correo
+    ).first()
+    
+    # Aquí puedes re-validar el código para mayor seguridad, o simplemente continuar
+    if not codigo_db or codigo_db.codigo != request.codigo or not codigo_db.es_valido():
+        raise HTTPException(status_code=400, detail="Código inválido o expirado.")
+
+    usuario = db.query(Registro).filter(Registro.correo == request.correo).first()
+    if not usuario:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+    
+    # ... resto de tu lógica para actualizar la contraseña y borrar el código
+    usuario.contraseña = pwd_context.hash(request.contraseña_nueva)
+    db.delete(codigo_db)
+    db.commit()
+
+    return {"mensaje": "Contraseña actualizada exitosamente."}
 ## Endpoint Para Login
 @app.post("/iniciar")
 async def iniciar_sesion(login: LoginRequest, db: Session = Depends(get_db)):
@@ -86,35 +201,44 @@ async def iniciar_sesion(login: LoginRequest, db: Session = Depends(get_db)):
         "equiposTiene": cliente.equipo_tiene,  # Se añade la clave correcta
     }
 ## Endpoint Para Registrar usuarios
+import random
 @app.post("/insertarc", response_model=clie)
 async def registrar_cliente(
-    documento: int = Form(...),
-    fecha_nacimiento : str = Form(...),
+    fecha_nacimiento: str = Form(...),
     nombre: str = Form(...),
-    ciudad : str = Form(...),
-    descripcion : str = Form(...),
+    ciudad: str = Form(...),
+    descripcion: str = Form(...),
     correo: str = Form(...),
     contraseña: str = Form(...),
     file: UploadFile = File(None),
-    celular : str = Form(...),
-    Edad : int = Form(...),
-    posicion : str = Form(...),
+    celular: str = Form(...),
+    Edad: int = Form(...),
+    posicion: str = Form(...),
     equipos_tiene: Optional[int] = Form(None),
     db: Session = Depends(get_db)
 ):
-    cliente_existente = db.query(Registro).filter(Registro.correo == correo).first()
-    Name_Exist = db.query(Registro).filter(Registro.nombre == nombre).first()
-    documento_existente = db.query(Registro).filter(Registro.documento == documento).first()
+    # -------------------------------
+    # Generar documento único
+    # -------------------------------
+    documento = None
+    for _ in range(10):  # intentar 10 veces
+        numero_aleatorio = random.randint(10000000, 99999999)
+        if not db.query(Registro).filter(Registro.documento == numero_aleatorio).first():
+            documento = numero_aleatorio
+            break
 
-    if cliente_existente:
+    if not documento:
+        raise HTTPException(status_code=500, detail="No se pudo generar un documento único")
+
+    # Validaciones existentes
+    if db.query(Registro).filter(Registro.correo == correo).first():
         raise HTTPException(status_code=400, detail="El correo ya está registrado")
-    if Name_Exist:
-        raise HTTPException(status_code=400, detail="El Nombre Ya Esta Registrado")
-    if documento_existente:
-        raise HTTPException(status_code=400, detail="El documento ya está registrado")
+    
     if file and file.content_type not in ["image/jpeg", "image/png", "image/gif", "image/bmp", "image/svg+xml", "image/webp"]:
         raise HTTPException(status_code=400, detail="Formato de archivo no soportado")
-    
+
+    # Guardar imagen
+    ruta_Imagen = None
     if file:
         file_location = f"micarpeta/{file.filename}"
         os.makedirs("micarpeta", exist_ok=True)
@@ -125,8 +249,8 @@ async def registrar_cliente(
     encriptacion = bcrypt.hashpw(contraseña.encode('utf-8'), bcrypt.gensalt())
 
     nuevo_cliente = Registro(
+        documento=str(documento),
         descripcion=descripcion,
-        documento=documento,
         celular=celular,
         fecha_nacimiento=fecha_nacimiento,
         nombre=nombre,
@@ -135,23 +259,47 @@ async def registrar_cliente(
         Edad=Edad,
         posicion=posicion,
         contraseña=encriptacion.decode('utf-8'),
-        imagen=ruta_Imagen if file else None,
-        equipo_tiene=equipos_tiene  # Se añade la asignación correcta
+        imagen=ruta_Imagen,
+        equipo_tiene=equipos_tiene
     )
-    # Crear el registro en la tabla de datos de contacto del usuario
+
     datos_contacto_usuario = Contacto_usuarios(
         nombre=nombre,
         email=correo,
         celular=celular,
-        usuario_documento=documento  # Relacionamos con el usuario creado
+        usuario_documento=str(documento)
     )
-    
+
     db.add(nuevo_cliente)
     db.add(datos_contacto_usuario)
     db.commit()
     db.refresh(nuevo_cliente)
 
     return nuevo_cliente
+@app.post("/pqrs", response_model=schemas.PQRSResponse)
+def crear_pqrs(pqrs: schemas.PQRSCreate, db: Session = Depends(get_db)):
+    # Verificar si el usuario existe
+    usuario = db.query(modelo.Registro).filter_by(documento=pqrs.documento_usuario).first()
+    if not usuario:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+
+    # Crear la nueva PQRS
+    nueva_pqrs = modelo.PQRS(
+        id=str(uuid.uuid4()),  # Generar un ID único
+        documento_usuario=pqrs.documento_usuario,
+        tipo=pqrs.tipo,
+        comentario=pqrs.comentario,
+        fecha_radicacion=pqrs.fecha_radicacion,
+        respuesta="No hay respuesta aún"  # Campo de respuesta predeterminado
+    )
+
+    # Añadir y guardar la PQRS en la base de datos
+    db.add(nueva_pqrs)
+    db.commit()
+    db.refresh(nueva_pqrs)
+
+    return nueva_pqrs
+
 
 
 
@@ -160,12 +308,14 @@ from sqlalchemy.orm import joinedload
 
 from sqlalchemy.orm import joinedload
 from modelo import UserVideos, Like
-@app.get("/listarvideos")
-async def listar_videos(db: Session = Depends(get_db)):
+@app.get("/listarvideos_user")
+async def listar_videos2(skip: int = 0, limit: int = 10, db: Session = Depends(get_db)):
     lista_videos = (
         db.query(UserVideos)
         .options(joinedload(UserVideos.usuario))
-        .order_by(UserVideos.id.desc())  # 👈 Aquí se hace el orden descendente
+        .order_by(UserVideos.id.desc())
+        .offset(skip)
+        .limit(limit)
         .all()
     )
 
@@ -184,6 +334,88 @@ async def listar_videos(db: Session = Depends(get_db)):
         }
         for video in lista_videos
     ]
+
+@app.get("/listarvideos")
+async def listar_videos(
+    skip: int = 0,
+    limit: int = 10,
+    usuario_documento: Optional[str] = None, # Parámetro opcional para el usuario
+    db: Session = Depends(get_db)
+):
+    lista_videos = (
+        db.query(UserVideos)
+        .options(joinedload(UserVideos.usuario))
+        .order_by(UserVideos.id.desc())
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
+
+    if not lista_videos:
+        raise HTTPException(status_code=404, detail="No hay videos todavía")
+
+    # Lista para almacenar los resultados
+    videos_con_likes = []
+    
+    for video in lista_videos:
+        # Contar los likes
+        total_likes = db.query(Like).filter(Like.video_id == video.id).count()
+        
+        # Verificar si el usuario actual le dio like
+        # Esto solo se hace si se proporciona un usuario_documento
+        liked_by_user = False
+        if usuario_documento:
+            like_existente = db.query(Like).filter(
+                Like.video_id == video.id,
+                Like.usuario_id == usuario_documento
+            ).first()
+            if like_existente:
+                liked_by_user = True
+        
+        # Crear un diccionario con la información del video
+        videos_con_likes.append({
+            "id": video.id,
+            "url": video.url,
+            "documento": video.usuario.documento if video.usuario else "Desconocido",
+            "uploaderName": video.usuario.nombre if video.usuario else "Desconocido",
+            "uploaderProfilePic": video.usuario.imagen if video.usuario and video.usuario.imagen else "default.png",
+            "description": video.descripcion if video.descripcion else "Sin descripción",
+            "likes": total_likes,
+            "liked_by_user": liked_by_user # Añade el nuevo campo booleano
+        })
+
+    return videos_con_likes
+@app.get("/videos/{video_id}")
+async def get_video_by_id(
+    video_id: int,
+    usuario_documento: Optional[str] = None,
+    db: Session = Depends(get_db)
+):
+    video = db.query(UserVideos).options(joinedload(UserVideos.usuario)).filter(UserVideos.id == video_id).first()
+    if not video:
+        raise HTTPException(status_code=404, detail="Video no encontrado")
+
+    total_likes = db.query(Like).filter(Like.video_id == video_id).count()
+    
+    liked_by_user = False
+    if usuario_documento:
+        like_existente = db.query(Like).filter(
+            Like.video_id == video_id,
+            Like.usuario_id == usuario_documento
+        ).first()
+        if like_existente:
+            liked_by_user = True
+            
+    return {
+        "id": video.id,
+        "url": video.url,
+        "documento": video.usuario.documento if video.usuario else "Desconocido",
+        "uploaderName": video.usuario.nombre if video.usuario else "Desconocido",
+        "uploaderProfilePic": video.usuario.imagen if video.usuario and video.usuario.imagen else "default.png",
+        "description": video.descripcion if video.descripcion else "Sin descripción",
+        "likes": total_likes,
+        "liked_by_user": liked_by_user
+    }
 @app.delete("/eliminarvideo/{video_id}")
 async def eliminar_video(video_id: int, db: Session = Depends(get_db)):
     video = db.query(UserVideos).filter(UserVideos.id == video_id).first()
@@ -195,20 +427,24 @@ async def eliminar_video(video_id: int, db: Session = Depends(get_db)):
     db.commit()
 
     return {"message": "Video eliminado correctamente"}
-
-
-
 @app.get("/listarvideosdef/{documento}")
-async def listar_videos_por_documento(documento: str, db: Session = Depends(get_db)):
+async def listar_videos_por_documento(
+    documento: str, skip: int = 0, limit: int = 10, db: Session = Depends(get_db)
+):
     lista_videos = (
         db.query(UserVideos)
         .filter(UserVideos.usuario_documento == documento)
-        .options(joinedload(UserVideos.usuario))  # Cargar la relación con Usuario
+        .order_by(UserVideos.fecha_subida.desc()) # ✅ Ordena por fecha más reciente
+        .offset(skip)
+        .limit(limit)
+        .options(joinedload(UserVideos.usuario))
         .all()
     )
 
     if not lista_videos:
-        raise HTTPException(status_code=404, detail="No hay videos para este usuario")
+        # En el caso de scroll infinito, es mejor devolver una lista vacía
+        # en lugar de un error 404, para indicar que no hay más videos.
+        return []
 
     return [
         {
@@ -218,45 +454,109 @@ async def listar_videos_por_documento(documento: str, db: Session = Depends(get_
             "uploaderProfilePic": video.usuario.imagen if video.usuario and video.usuario.imagen else "default.png",
             "description": video.descripcion.strip() if video.descripcion else "Sin descripción",
             "likes": db.query(Like).filter(Like.video_id == video.id).count(),
+            "fecha": video.fecha_subida,
         }
         for video in lista_videos
     ]
-
-
-
+# ... importaciones existentes
 @app.post("/likes/{video_id}/{usuario_id}")
-async def toggle_like(video_id: int, usuario_id: int, db: Session = Depends(get_db)):
-    # Verificar si el video existe
+async def toggle_like(video_id: int, usuario_id: str, db: Session = Depends(get_db)):
     video = db.query(UserVideos).filter(UserVideos.id == video_id).first()
     if not video:
         raise HTTPException(status_code=404, detail="Video no encontrado")
-
-    # Buscar si el usuario ya dio like a este video
     like_existente = db.query(Like).filter(Like.video_id == video_id, Like.usuario_id == usuario_id).first()
 
     if like_existente:
-        # Si el like ya existe, eliminarlo y restar un like al video
         db.delete(like_existente)
-        video.likes = max(0, video.likes - 1)  # Evita valores negativos
         mensaje = "Like eliminado"
     else:
-        # Si el like no existe, agregarlo y sumar un like al video
         nuevo_like = Like(video_id=video_id, usuario_id=usuario_id)
         db.add(nuevo_like)
-        video.likes += 1  # Aumenta el contador de likes
         mensaje = "Like agregado"
 
-    # Guardar cambios en la base de datos
     db.commit()
-    db.refresh(video)  # Asegura que la actualización se refleje en la consulta
 
-    return {"message": mensaje, "likes": video.likes}
+    total_likes = db.query(Like).filter(Like.video_id == video_id).count()
 
+    return {"message": mensaje, "likes": total_likes}
+
+@app.get("/listarvideosdeusuario")
+async def listar_videos_de_usuario(
+    usuario_documento: str,
+    skip: int = 0,
+    limit: int = 10,
+    usuario_documento_viewer: Optional[str] = None,
+    db: Session = Depends(get_db)
+):
+    """
+    Lista videos de un usuario específico con paginación.
+    Permite verificar si el usuario actual ha dado like.
+    """
+    lista_videos = (
+        db.query(UserVideos)
+        .options(joinedload(UserVideos.usuario))
+        .filter(UserVideos.usuario_documento == usuario_documento)
+        .order_by(UserVideos.id.desc())
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
+
+    if not lista_videos:
+        raise HTTPException(status_code=404, detail="No hay videos de este usuario.")
+
+    videos_con_likes = []
+    for video in lista_videos:
+        total_likes = db.query(Like).filter(Like.video_id == video.id).count()
+        
+        liked_by_user = False
+        if usuario_documento_viewer:
+            like_existente = db.query(Like).filter(
+                Like.video_id == video.id,
+                Like.usuario_id == usuario_documento_viewer
+            ).first()
+            if like_existente:
+                liked_by_user = True
+        
+        videos_con_likes.append({
+            "id": video.id,
+            "url": video.url,
+            "documento": video.usuario.documento if video.usuario else "Desconocido",   
+            "uploaderName": video.usuario.nombre if video.usuario else "Desconocido",
+            "uploaderProfilePic": video.usuario.imagen if video.usuario and video.usuario.imagen else "default.png",
+            "description": video.descripcion if video.descripcion else "Sin descripción",
+            "likes": total_likes,
+            "liked_by_user": liked_by_user
+        })
+
+    return videos_con_likes     
 @app.get("/like/{video_id}")
 async def contar_likes(video_id: int, db: Session = Depends(get_db)):
     total_likes = db.query(Like).filter(Like.video_id == video_id).count()
     return {"video_id": video_id, "likes": total_likes}
 
+
+@app.post("/reportar_video/{video_id}")
+async def reportar_video(video_id: int, reporte: ReporteCreate, db: Session = Depends(get_db)):
+    # Verificar si el video existe
+    video = db.query(UserVideos).filter(UserVideos.id == video_id).first()
+    if not video:
+        raise HTTPException(status_code=404, detail="Video no encontrado")
+
+        # Crear un nuevo reporte con el usuario que está reportando el video
+    nuevo_reporte = VideoReport(
+        video_id=video_id,
+        motivo=reporte.motivo,
+        descripcion=reporte.descripcion,
+        usuario_documento=reporte.usuario_documento  # Aquí se incluye el documento del reportante
+    )
+    
+    # Agregar el reporte a la base de datos
+    db.add(nuevo_reporte)
+    db.commit()
+    db.refresh(nuevo_reporte)
+
+    return {"message": "Reporte recibido exitosamente"}
 
 ## Endpoint Para Enviar el Formulario De contacto
 @app.post("/contacto/")
@@ -299,9 +599,6 @@ def obtener_usuario(user_id: int, db: Session = Depends(get_db)):
         "imagen": usuario.imagen,
         "equipos_tiene": usuario.equipo_tiene  # Cambio aquí
     }
-
-
-
 
 from fastapi import FastAPI, Form, File, UploadFile, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -378,10 +675,13 @@ async def obtener_info_equipo(id_equipo: int, db: Session = Depends(get_db)):
 
     return {
         "equipo": {
+            "nivel": equipo.nivel,
+            "puntos":equipo.puntos,
             "id_team": equipo.Id_team,
             "nombreteam": equipo.nombreteam,
             "Descripcion": equipo.Descripcion,
-            "logoTeam": equipo.logoTeam
+            "logoTeam": equipo.logoTeam,
+            "Id_team" : equipo.Id_team
         },
         "lider": lider,
         "miembros": miembros_info,
@@ -389,30 +689,44 @@ async def obtener_info_equipo(id_equipo: int, db: Session = Depends(get_db)):
     }
 
 
-@app.get("/equipos/{id_equipo}/detalle", response_model=dict)
+@app.get("/equipos/{id_equipo}/detalle/", response_model=dict)
 async def obtener_equipo_detalle(id_equipo: int, db: Session = Depends(get_db)):
+    """
+    Obtiene los detalles completos de un equipo, incluyendo la información
+    básica del equipo y una lista de sus miembros (excluyendo al capitán).
+    
+    Se asume la existencia de las clases Equipos y Registro y la función get_db.
+    """
+    # 1. Obtener el equipo de la base de datos
     equipo = db.query(Equipos).filter(Equipos.Id_team == id_equipo).first()
+    
     if not equipo:
         raise HTTPException(status_code=404, detail="Equipo no encontrado")
 
+    # Guardar el documento del capitán para excluirlo de la lista de miembros
     documento_capitan = equipo.capitan_documento
 
+    # 2. Obtener los miembros del equipo (excluyendo al capitán)
+    # Asumo que 'Registro' contiene a todos los usuarios, incluyendo el capitán,
+    # y que 'equipo_tiene' es la FK al equipo.
     miembros = db.query(Registro).filter(
         Registro.equipo_tiene == id_equipo, 
         Registro.documento != documento_capitan
     ).all()
 
+    # 3. Construir la respuesta
     return {
         "equipo": {
             "id": equipo.Id_team,
             "nombre": equipo.nombreteam,
             "descripcion": equipo.Descripcion,
-            "numero_integrantes": equipo.numeropeople,
+            "numeropeople": equipo.numeropeople,
             "capitan": equipo.capitanteam,
+            "requisitos_join": equipo.requisitos_join,  # <-- CAMPO SOLICITADO AGREGADO AQUÍ
             "ubicacion": equipo.location,
             "logo": equipo.logoTeam,
-            "puntos": equipo.puntos,   # <-- AGREGA ESTO
-            "nivel": equipo.nivel      # <-- Y ESTO (si tienes el campo)
+            "puntos": equipo.puntos,
+            "nivel": equipo.nivel
         },
         "miembros": [
             {
@@ -443,62 +757,117 @@ async def salir_equipo(
     db.commit()
 
     return {"mensaje": f"{usuario.nombre} ha salido del equipo"}
-
-
-
 @app.post("/equipos/{id_team}/expulsar/{documento_miembro}")
 async def expulsar_miembro(id_team: int, documento_miembro: str, db: Session = Depends(get_db)):
-    # Buscar al usuario en la base de datos
+    # 1. Buscar al usuario en la base de datos
     usuario = db.query(Registro).filter(Registro.documento == documento_miembro).first()
     if not usuario:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
 
-    # Validar si el usuario pertenece al equipo
+    # 2. Validar si el usuario pertenece al equipo
     if usuario.equipo_tiene != id_team:
         raise HTTPException(status_code=400, detail="El usuario no pertenece a este equipo")
 
-    # Actualizar el estado del usuario para indicar que ya no tiene equipo
+    # 3. Cargar el equipo para actualizar 'numeropeople'
+    equipo = db.query(Equipos).filter(Equipos.Id_team == id_team).first()
+    if not equipo:
+        raise HTTPException(status_code=404, detail="No se encontró el equipo")
+
+    # 4. Actualizar el estado del usuario para indicar que ya no tiene equipo
     usuario.equipo_tiene = 0  # Sin equipo
-    db.commit()
-
-    # Llama al servidor de sockets Node.js para emitir el evento
-    try:
-        response = requests.post(
-            f"http://localhost:9000/expulsar/{documento_miembro}",
-            json={"mensaje": "Has sido expulsado del equipo por el líder."},
-            timeout=2
-        )
-        if response.status_code != 200:
-            print("Error notificando al servidor de sockets:", response.text)
-    except Exception as e:
-        print("Error notificando al servidor de sockets:", e)
-
-    return {"mensaje": f"El usuario {usuario.nombre} ha sido expulsado del equipo"}
-
-
-@app.post("/equipos/{id_equipo}/solicitar_union")
-async def solicitar_union_equipo(id_equipo: int, documento_usuario: str, db: Session = Depends(get_db)):
-    # Buscar si ya existe una solicitud del usuario al equipo
-    solicitud_existente = db.query(SolicitudesIngreso).filter_by(
-        documento_usuario=documento_usuario,
-        id_equipo=id_equipo
-    ).first()
     
-    if solicitud_existente:
-        return {"mensaje": "Ya has enviado una solicitud a este equipo anteriormente."} 
+    # 5. Decrementar el número de personas del equipo
+    if equipo.numeropeople > 0:
+        equipo.numeropeople -= 1  # ➖ Decrementa en 1
 
-    # Crear nueva solicitud
+    db.commit()  # Guarda los cambios del usuario y del equipo
+
+    # 6. Crear la notificación
+    notificacion = NotificacionEquipoBase(
+        id_equipo=id_team,
+        documento_usuario=documento_miembro,
+        descripcion="Ha sido eliminado del equipo"
+    )
+    crear_notificacion_equipo(notificacion, db)
+
+    # 7. 🎯 SOLUCIÓN: Usar el mismo sistema de WebSockets interno de FastAPI
+    # Notificar a todas las conexiones activas sobre la expulsión
+    for connection in connections:
+        try:
+            await connection.send_text(f"expulsion:{documento_miembro}:{usuario.nombre}")
+        except Exception as e:
+            # Si la conexión falló, la removemos de la lista
+            print(f"Error enviando mensaje WebSocket: {e}")
+            try:
+                connections.remove(connection)
+            except:
+                pass
+
+    return {
+        "mensaje": f"El usuario {usuario.nombre} ha sido expulsado del equipo y el conteo de miembros ha sido actualizado",
+        "nuevo_numero_miembros": equipo.numeropeople
+    }
+@app.get("/equipos/{id_equipo}/estado_solicitud")
+async def verificar_estado_solicitud(id_equipo: int, documento_usuario: str, db: Session = Depends(get_db)):
+    """Verifica si un usuario ya ha enviado una solicitud a un equipo específico."""
+    solicitud_existente = db.query(SolicitudesIngreso).filter(
+        SolicitudesIngreso.id_equipo == id_equipo,
+        SolicitudesIngreso.documento_usuario == documento_usuario,
+        SolicitudesIngreso.estado == 'pendiente'
+    ).first()
+
+    if solicitud_existente:
+        return {"estado": "enviada", "id_solicitud": solicitud_existente.id}
+    else:
+        return {"estado": "no_enviada"}
+@app.post("/equipos/{id_equipo}/solicitar_union")
+async def solicitar_union(id_equipo: int, solicitud: SolicitudUnion, db: Session = Depends(get_db)):
+    """Permite a un usuario solicitar unirse a un equipo."""
+    # Verificar si ya existe una solicitud pendiente para el mismo usuario y equipo
+    solicitud_existente = db.query(SolicitudesIngreso).filter(
+        SolicitudesIngreso.id_equipo == id_equipo,
+        SolicitudesIngreso.documento_usuario == solicitud.documento_usuario,
+        SolicitudesIngreso.estado == 'pendiente'
+    ).first()
+
+    if solicitud_existente:
+        raise HTTPException(status_code=400, detail="Ya has enviado una solicitud a este equipo. Espera la respuesta.")
+
+    # Verificar si el usuario ya tiene un equipo asignado
+    usuario = db.query(Registro).filter(Registro.documento == solicitud.documento_usuario).first()
+    if usuario and usuario.equipo_tiene != 0:
+        raise HTTPException(status_code=400, detail="Ya perteneces a un equipo, no puedes enviar más solicitudes.")
+
+    # Crear la nueva solicitud
     nueva_solicitud = SolicitudesIngreso(
-        documento_usuario=documento_usuario,
+        documento_usuario=solicitud.documento_usuario,
         id_equipo=id_equipo,
-        estado="pendiente",
+        estado='pendiente',
         fecha_solicitud=datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     )
+
     db.add(nueva_solicitud)
     db.commit()
     db.refresh(nueva_solicitud)
 
-    return {"mensaje": "Solicitud enviada correctamente."}
+    return {"mensaje": "Solicitud enviada con éxito", "id_solicitud": nueva_solicitud.id}
+@app.delete("/solicitudes/{id_solicitud}/cancelar")
+async def cancelar_solicitud(id_solicitud: int, documento_usuario: str, db: Session = Depends(get_db)):
+    """Permite a un usuario cancelar una solicitud de unión pendiente."""
+    solicitud = db.query(SolicitudesIngreso).filter(
+        SolicitudesIngreso.id == id_solicitud,
+        SolicitudesIngreso.documento_usuario == documento_usuario,
+        SolicitudesIngreso.estado == 'pendiente'
+    ).first()
+
+    if not solicitud:
+        raise HTTPException(status_code=404, detail="Solicitud no encontrada o ya no está pendiente.")
+
+    # Eliminar la solicitud
+    db.delete(solicitud)
+    db.commit()
+
+    return {"mensaje": "Solicitud cancelada con éxito."}
 
 
 @app.get("/equipos/{id_equipo}/solicitudes_pendientes")
@@ -529,6 +898,60 @@ async def obtener_solicitudes_pendientes(id_equipo: int, db: Session = Depends(g
 
     return {"solicitudes": resultado}
 
+def crear_notificacion_equipo(notificacion: NotificacionEquipoBase, db: Session):
+    nueva_notificacion = NotificacionesEquipo(
+        id_equipo=notificacion.id_equipo,
+        documento_usuario=notificacion.documento_usuario,
+        descripcion=notificacion.descripcion,
+    )
+    db.add(nueva_notificacion)
+    db.commit()
+    db.refresh(nueva_notificacion)
+    return nueva_notificacion
+
+NOTIFICACIONES_POR_PAGINA = 20
+
+@app.get("/equipos/{id_equipo}/notificaciones")
+def obtener_notificaciones_equipo(
+    id_equipo: int,
+    skip: int = 0, # <-- Nuevo: número de elementos a saltar (offset)
+    limit: int = NOTIFICACIONES_POR_PAGINA, # <-- Nuevo: máximo de elementos a retornar (limit)
+    db: Session = Depends(get_db)
+):
+    # Asegúrate de que el límite no exceda un máximo razonable para evitar abusos
+    limit = min(limit, 100) 
+
+    notificaciones = (
+        db.query(NotificacionesEquipo)
+        .filter(NotificacionesEquipo.id_equipo == id_equipo)
+        .order_by(NotificacionesEquipo.fecha.desc())
+        .offset(skip)  # <-- Aplicar offset
+        .limit(limit)   # <-- Aplicar limit
+        .all()
+    )
+
+    resultado = []
+
+    for notif in notificaciones:
+        usuario = db.query(Registro).filter(Registro.documento == notif.documento_usuario).first()
+
+        resultado.append({
+            "id": notif.id,
+            "id_equipo": notif.id_equipo,
+            "documento_usuario": notif.documento_usuario,
+            "descripcion": notif.descripcion,
+            "fecha": notif.fecha,
+            "usuario": {
+                "nombre": usuario.nombre if usuario else None,
+                "documento": usuario.documento if usuario else notif.documento_usuario,
+                "logo": usuario.imagen if usuario else None
+            }
+        })  
+    hay_mas = len(resultado) == limit
+    return {
+        "notificaciones": resultado,
+        "hay_mas": hay_mas
+    }
 @app.post("/solicitudes_ingreso/{id_solicitud}/aceptar")
 async def aceptar_solicitud_ingreso(id_solicitud: int, db: Session = Depends(get_db)):
     solicitud = db.query(SolicitudesIngreso).filter(SolicitudesIngreso.id == id_solicitud).first()
@@ -539,19 +962,50 @@ async def aceptar_solicitud_ingreso(id_solicitud: int, db: Session = Depends(get
     if not usuario:
         raise HTTPException(status_code=404, detail="No se encontró el usuario")
 
-    # Verificar si el usuario ya tiene equipo
     if usuario.equipo_tiene and usuario.equipo_tiene != 0:
         raise HTTPException(status_code=400, detail="El usuario ya pertenece a un equipo")
 
-    usuario.equipo_tiene = solicitud.id_equipo
-    solicitud.estado = "aceptada"
+    # Guarda los datos que vas a usar luego, ANTES de eliminar
+    id_equipo = solicitud.id_equipo
+    documento_usuario = solicitud.documento_usuario
+
+    # PASO 1: Cargar el equipo para actualizar 'numeropeople'
+    equipo = db.query(Equipos).filter(Equipos.Id_team == id_equipo).first()
+    if not equipo:
+        raise HTTPException(status_code=404, detail="No se encontró el equipo asociado a la solicitud")
+
+    # Asignar equipo al usuario
+    usuario.equipo_tiene = id_equipo
+    
+    # PASO 2: Incrementar el número de personas del equipo
+    equipo.numeropeople += 1  # ➕ Incrementa en 1
+    
+    db.commit() # Realiza el commit de los cambios en usuario y equipo
+
+    # Eliminar solicitudes (incluyendo la actual) menos rechazadas
+    db.query(SolicitudesIngreso).filter(
+        SolicitudesIngreso.documento_usuario == documento_usuario,
+        SolicitudesIngreso.estado != "rechazada"
+    ).delete(synchronize_session=False)
     db.commit()
 
-    # Enviar actualización a todos los clientes conectados a través del WebSocket
+    # Crear notificación
+    notificacion = NotificacionEquipoBase(
+        id_equipo=id_equipo,
+        documento_usuario=documento_usuario,
+        descripcion="Ha sido aceptado en el equipo"
+    )
+    crear_notificacion_equipo(notificacion, db)
+
+    # Notificación WebSocket
     for connection in connections:
         await connection.send_text(f"Nuevo integrante: {usuario.nombre}")
 
-    return {"mensaje": "Solicitud aceptada y miembro agregado", "usuario": usuario.nombre}
+    return {
+        "mensaje": "Solicitud aceptada, equipo asignado, conteo de miembros actualizado y todas sus solicitudes eliminadas (excepto las rechazadas)",
+        "usuario": usuario.nombre,
+        "nuevo_numero_miembros": equipo.numeropeople # Opcional: muestra el nuevo conteo
+    }
 
 
 @app.get("/usuarios/{documento}/estado_equipo")
@@ -585,9 +1039,38 @@ async def contar_integrantes(id_equipo: int, db: Session = Depends(get_db)):
     ).count()
 
     return conteo
+def actualizar_puntos_nivel_equipo(id_equipo: int, db: Session):
+    equipo = db.query(Equipos).filter(Equipos.Id_team == id_equipo).first()
+    if not equipo:
+        raise HTTPException(status_code=404, detail="Equipo no encontrado")
 
-from datetime import datetime
+    partidos_ganados = db.query(partidos).filter(partidos.ganador == id_equipo).count()
+    puntos = partidos_ganados * 100
 
+    if puntos > 5000:
+        nivel = 4
+    elif puntos > 2000:
+        nivel = 3
+    elif puntos > 500:
+        nivel = 2
+    else:
+        nivel = 1
+
+    equipo.puntos = puntos
+    equipo.nivel = nivel
+    db.commit()
+    db.refresh(equipo)
+
+    return equipo
+@app.put("/equipos/{id_equipo}/actualizar_puntos_nivel")
+async def actualizar_puntos_y_nivel(id_equipo: int, db: Session = Depends(get_db)):
+    equipo = actualizar_puntos_nivel_equipo(id_equipo, db)
+    return {
+        "mensaje": f"Puntos y nivel actualizados para el equipo '{equipo.nombreteam}'",
+        "partidos_ganados": equipo.puntos // 100,
+        "puntos": equipo.puntos,
+        "nivel": equipo.nivel
+    }
 
 @app.get("/actualizar_puntos_nivel/{id_equipo}")
 def actualizar_puntos_y_nivel(id_equipo: int, db: Session = Depends(get_db)):
@@ -622,7 +1105,6 @@ def actualizar_puntos_y_nivel(id_equipo: int, db: Session = Depends(get_db)):
 
     db.commit()
     db.refresh(equipo)
-
     return {
         "id_equipo": equipo.Id_team,
         "nombre": equipo.nombreteam,
@@ -663,10 +1145,11 @@ async def actualizar_foto_perfil(
     db.commit()
     db.refresh(usuario)
     return {"message": "Foto de perfil actualizada", "ruta": file_location}
-
-
 @app.get("/equipos/{id_equipo}/lider", response_model=dict)
 async def obtener_lider_equipo(id_equipo: int, db: Session = Depends(get_db)):
+    # Primero actualiza puntos y nivel
+    actualizar_puntos_nivel_equipo(id_equipo, db)
+
     equipo = db.query(Equipos).filter(Equipos.Id_team == id_equipo).first()
     if not equipo:
         raise HTTPException(status_code=404, detail="Equipo no encontrado")
@@ -674,7 +1157,6 @@ async def obtener_lider_equipo(id_equipo: int, db: Session = Depends(get_db)):
     if not equipo.capitan:
         raise HTTPException(status_code=404, detail="Líder del equipo no encontrado en la base de datos")
     
-    # Buscar el registro del líder (capitán) por documento
     registro = db.query(Registro).filter(
         Registro.equipo_tiene == id_equipo,
         Registro.documento == equipo.capitan.documento
@@ -692,33 +1174,38 @@ async def obtener_lider_equipo(id_equipo: int, db: Session = Depends(get_db)):
     }
 
 
+
 @app.get("/es_lider/{documento}")
 def verificar_si_es_lider(documento: int, db: Session = Depends(get_db)):
     # Verificar si hay un equipo donde el documento sea el del capitán
     equipo = db.query(Equipos).filter(Equipos.capitan_documento == documento).first()
     
     return {"esLider": equipo is not None}
-
-
-@app.delete("/equipos/eliminar/{id_equipo}")
+@app.delete("   {id_equipo}")
 async def eliminar_equipo(id_equipo: int, db: Session = Depends(get_db)):
-    # Buscar el equipo por ID
     equipo = db.query(Equipos).filter(Equipos.Id_team == id_equipo).first()
     if not equipo:
         raise HTTPException(status_code=404, detail="Equipo no encontrado")
 
-    # Desasociar a todos los miembros del equipo (poner equipo_tiene en 0)
+    # Eliminar publicaciones de la galería asociadas al equipo
+    db.query(GaleriaEquipo).filter(GaleriaEquipo.id_team == id_equipo).delete(synchronize_session=False)
+
+    # Eliminar solicitudes asociadas al equipo
+    db.query(SolicitudesIngreso).filter(SolicitudesIngreso.id_equipo == id_equipo).delete(synchronize_session=False)
+
+    # Desasociar miembros del equipo (poner equipo_tiene en 0)
     db.query(Registro).filter(Registro.equipo_tiene == id_equipo).update(
         {Registro.equipo_tiene: 0}, synchronize_session=False
     )
 
-    # Eliminar el equipo
+    # Ahora sí se puede eliminar el equipo sin errores
     db.delete(equipo)
     db.commit()
 
     return {
-        "mensaje": f"✅ El equipo '{equipo.nombreteam}' fue eliminado y sus miembros quedaron sin equipo"
+        "mensaje": f"✅ El equipo '{equipo.nombreteam}' fue eliminado, junto con sus publicaciones y solicitudes, y sus miembros quedaron sin equipo"
     }
+
 
 @app.get("/equipos_traer/{id_equipo}", response_model=DatosTeams)
 async def obtener_equipo(id_equipo: int, db: Session = Depends(get_db)):
@@ -728,44 +1215,93 @@ async def obtener_equipo(id_equipo: int, db: Session = Depends(get_db)):
     return equipo
 
 
-
 @app.put("/equipos/actualizar/{id_equipo}")
 async def actualizar_equipo(
     id_equipo: int,
     nueva_descripcion: str = Form(None),
     nuevo_logo: UploadFile = File(None),
-    db: Session = Depends(get_db)
+    nueva_location: str = Form(None),  # Nuevo parámetro para location
+    nuevos_requisitos_join: str = Form(None), # Nuevo parámetro para requisitos_join
+    db: Session = Depends(get_db) # Asegúrate de que 'get_db' esté definido
 ):
     equipo = db.query(Equipos).filter(Equipos.Id_team == id_equipo).first()
 
     if not equipo:
         raise HTTPException(status_code=404, detail="Equipo no encontrado")
 
+    # 1. Actualizar Descripción
     if nueva_descripcion:
         equipo.Descripcion = nueva_descripcion
 
+    # 2. Actualizar Location (nuevo campo)
+    if nueva_location:
+        equipo.location = nueva_location
+
+    # 3. Actualizar Requisitos de Ingreso (nuevo campo)
+    if nuevos_requisitos_join:
+        equipo.requisitos_join = nuevos_requisitos_join
+
+    # 4. Actualizar Logo (Mantenemos tu lógica existente)
     if nuevo_logo:
         # Guardar el nuevo logo
+        # Se recomienda generar un nombre de archivo único para evitar colisiones
+        # Pero mantendremos tu lógica de nombre de archivo por ahora
         file_location = f"logosteams/{nuevo_logo.filename}"
         os.makedirs("logosteams", exist_ok=True)
+        # Es crucial usar 'await nuevo_logo.read()' dentro de una función async
         with open(file_location, "wb") as buffer:
-            buffer.write(await nuevo_logo.read())
+            # Leer el archivo por chunks es más seguro para archivos grandes
+            content = await nuevo_logo.read()
+            buffer.write(content)
 
         equipo.logoTeam = file_location
 
     db.commit()
-    return {"mensaje": "Equipo actualizado correctamente"}
+    db.refresh(equipo) # Opcional: recargar el objeto para asegurar que los datos son los más recientes
+    return {"mensaje": "Equipo actualizado correctamente", "equipo_actualizado": equipo}
 
-@app.put("/usuario/actualizar-nombre")
-async def actualizar_nombre(
+@app.put("/usuario/actualizar-celular")
+async def actualizar_celular(
     correo: str = Query(...),
-    nombre: str = Form(...),  # Recibimos el nombre como parámetro en el cuerpo del formulario
+    celular: str = Form(...),
     db: Session = Depends(get_db)
 ):
     # Buscar el usuario por correo
     usuario = db.query(Registro).filter(Registro.correo == correo).first()
     if not usuario:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
+
+    # Verificar si el nuevo celular es el mismo que el actual
+    if usuario.celular == celular:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Ya tienes registrado ese número: {celular}, prueba con otro número."
+        )
+
+    # Actualizar el número de celular
+    usuario.celular = celular
+    db.commit()
+    db.refresh(usuario)
+
+    return {"message": "Número de celular actualizado", "celular": usuario.celular}
+
+@app.put("/usuario/actualizar-nombre")
+async def actualizar_nombre(
+    correo: str = Query(...),
+    nombre: str = Form(...),
+    db: Session = Depends(get_db)
+):
+    # Buscar el usuario por correo
+    usuario = db.query(Registro).filter(Registro.correo == correo).first()
+    if not usuario:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+
+    # Verificar si el nuevo nombre es el mismo que el actual
+    if usuario.nombre == nombre:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Ya te llamas {nombre}, prueba con otro nombre."
+        )
 
     # Actualizar el nombre del usuario
     usuario.nombre = nombre
@@ -774,6 +1310,14 @@ async def actualizar_nombre(
 
     return {"message": "Nombre actualizado", "nombre": usuario.nombre}
 
+from fastapi import FastAPI, HTTPException, Depends
+from sqlalchemy.orm import Session
+import random
+import smtplib  # Aquí puedes usar cualquier sistema de correos (esto es ejemplo básico)
+
+
+# Esta es la estructura temporal que guardará el código de verificación.
+codigo_verificacion = {}
 
 ## Endpoint Para Actualizar la ciudad sin ID en la URL
 @app.put("/usuario/actualizar-ciudad")
@@ -782,17 +1326,104 @@ async def actualizar_ciudad(
     ciudad: str = Form(...),
     db: Session = Depends(get_db)
 ):
-    # Busca el usuario por correo
+    # Buscar el usuario por correo
     usuario = db.query(Registro).filter(Registro.correo == correo).first()
     if not usuario:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
 
-    # Actualiza la ciudad
+    # Verificar si la nueva ciudad es la misma que ya tiene
+    if usuario.ciudad == ciudad:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Ya estás registrado en {ciudad}, prueba con otra ciudad."
+        )
+
+    # Actualizar la ciudad
     usuario.ciudad = ciudad
     db.commit()
     db.refresh(usuario)
 
     return {"message": "Ciudad actualizada", "ciudad": usuario.ciudad}
+
+## Endpoint Para Actualizar la posicion
+@app.put("/usuario/actualizar-posicion")
+async def actualizar_posicion(
+    correo: str = Query(...),
+    posicion: str = Form(...),
+    db: Session = Depends(get_db)
+):
+    usuario = db.query(Registro).filter(Registro.correo == correo).first()
+    if not usuario:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+
+    # Validar si la posición ya es la misma (ignorando espacios y mayúsculas)
+    if usuario.posicion and usuario.posicion.strip().lower() == posicion.strip().lower():
+        raise HTTPException(
+            status_code=400,
+            detail="Ya tienes esa misma posición registrada. Intenta con otra."
+        )
+
+    usuario.posicion = posicion
+    db.commit()
+    db.refresh(usuario)
+
+    return {"message": "Posición actualizada", "posicion": usuario.posicion}
+
+
+@app.post("/confirmar_contraseña")
+async def confirmar_contraseña(
+    datos: ConfirmarContraseñaRequest,
+    db: Session = Depends(get_db)
+):
+    usuario = db.query(Registro).filter(Registro.documento == datos.documento).first()
+
+    if not usuario:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+
+    # Verificar que la contraseña actual sea correcta
+    if not bcrypt.checkpw(datos.contraseña_actual.encode('utf-8'), usuario.contraseña.encode('utf-8')):
+        raise HTTPException(status_code=400, detail="Contraseña actual incorrecta")
+
+    return {"mensaje": "Contraseña actual confirmada correctamente. Puedes proceder a actualizarla."}
+@app.put("/torneos/cancelar/{id_torneo}")
+async def cancelar_torneo(id_torneo: int, db: Session = Depends(get_db)):
+    """
+    Cambia el estado de un torneo a 'cancelado'.
+    """
+    torneo = db.query(Torneo).filter(Torneo.id_torneo == id_torneo).first()
+    
+    if not torneo:
+        raise HTTPException(status_code=404, detail="Torneo no encontrado")
+    
+    if torneo.estado == "cancelado":
+        return {"mensaje": "El torneo ya está cancelado."}
+    
+    torneo.estado = "cancelado"
+    db.commit()
+    db.refresh(torneo)
+    
+    return {"mensaje": f"El torneo con ID {id_torneo} ha sido cancelado exitosamente."}
+# ---
+## Segundo endpoint: Actualizar la contraseña (una vez confirmada la anterior)
+@app.put("/actualizar_contraseña_nueva")
+async def actualizar_contraseña_nueva(
+    datos: ActualizarContraseñaNuevaRequest,
+    db: Session = Depends(get_db)
+):
+    usuario = db.query(Registro).filter(Registro.documento == datos.documento).first()
+
+    if not usuario:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+
+    # Encriptar la nueva contraseña
+    nueva_contraseña_encriptada = bcrypt.hashpw(datos.contraseña_nueva.encode('utf-8'), bcrypt.gensalt())
+
+    # Guardar la nueva contraseña
+    usuario.contraseña = nueva_contraseña_encriptada.decode('utf-8')
+
+    db.commit()
+
+    return {"mensaje": "Contraseña actualizada exitosamente."}
 
 
 ## Endpoint Para Actualizar la descripción sin ID en la URL
@@ -802,12 +1433,17 @@ async def actualizar_descripcion(
     descripcion: str = Form(...),
     db: Session = Depends(get_db)
 ):
-    # Busca el usuario por correo
     usuario = db.query(Registro).filter(Registro.correo == correo).first()
     if not usuario:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
 
-    # Actualiza la descripción
+    # Validar si ya tiene esa descripción (ignorando mayúsculas y espacios)
+    if usuario.descripcion and usuario.descripcion.strip().lower() == descripcion.strip().lower():
+        raise HTTPException(
+            status_code=400,
+            detail=f"Ya tienes esa misma descripción, prueba con otra."
+        )
+
     usuario.descripcion = descripcion
     db.commit()
     db.refresh(usuario)
@@ -856,8 +1492,6 @@ async def subir_video(
 
 
 
-
-
 @app.get("/id_equipo/{documento}")
 def obtener_equipo_por_documento(documento: int, db: Session = Depends(get_db)):
     # Buscar al usuario en la base de datos por su documento
@@ -871,57 +1505,73 @@ def obtener_equipo_por_documento(documento: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="El usuario no lidera ningún equipo")
     
     return {"Id_team": equipo.Id_team}
-
-
 ## Endpoint Para Crear los Equipos
 @app.post("/Teams")
 async def registrar_cliente(
     nombreteam: str = Form(...),
     Descripcion: str = Form(...),
-    numeropeople: int = Form(...),
-    documento_cap: int = Form(...),
+    # 🔥 CAMBIO 1: Eliminado 'numeropeople: int = Form(...)' 🔥
+    documento_cap: str = Form(...), 
     capitanteam: str = Form(...),
     requisitos_join: str = Form(...),
     location: str = Form(...),
     logoteam: UploadFile = File(...),
     db: Session = Depends(get_db)
 ):
-    file_location = f"logosteams/{logoteam.filename}"
-    os.makedirs("logosteams", exist_ok=True)
-    with open(file_location, "wb") as buffer:
-        buffer.write(await logoteam.read())
+    # Paso 1: Verificar si el capitán (por su documento) ya tiene un equipo
+    existing_team = db.query(Equipos).filter(Equipos.capitan_documento == documento_cap).first()
+    if existing_team:
+        raise HTTPException(
+            status_code=409, 
+            detail="Este capitán ya tiene un equipo registrado."
+        )
 
-    ruta_Imagen = f"logosteams/{logoteam.filename}"
-    
-    # Buscar al capitán en la base de datos por su documento
+    # Paso 2: Verificar si el capitán existe en la tabla de usuarios
     capitan = db.query(Registro).filter(Registro.documento == documento_cap).first()
     if not capitan:
         raise HTTPException(status_code=404, detail="Capitán no encontrado en la base de datos")
 
-    # Crear el equipo
+    # Paso 3: Guardar el logo del equipo
+    file_location = f"logosteams/{logoteam.filename}"
+    os.makedirs("logosteams", exist_ok=True)
+    with open(file_location, "wb") as buffer:
+        buffer.write(await logoteam.read())
+    ruta_Imagen = f"logosteams/{logoteam.filename}"
+    
+    # Paso 4: Crear la nueva instancia de equipo y añadirla a la sesión
     nuevo_Team = Equipos(
         nombreteam=nombreteam,
         Descripcion=Descripcion,
-        numeropeople=numeropeople,
+        numeropeople=1,  # 🔥 CAMBIO 2: Valor inicial fijo a 1 🔥
         capitanteam=capitanteam,
         requisitos_join=requisitos_join,
         location=location,
         logoTeam=ruta_Imagen,
-        capitan_documento=capitan.documento,  # Asociar el documento del capitán
+        capitan_documento=capitan.documento,
     )
-
-
     db.add(nuevo_Team)
-    db.commit()
-    db.refresh(nuevo_Team)  # Para obtener el ID generado por la base de datos
+    
+    # Paso 5: Confirmar la transacción
+    try:
+        db.commit()
+        db.refresh(nuevo_Team)
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Error al guardar en la base de datos: {e}")
 
-    # Actualizar el equipo_tiene del capitán con el ID del nuevo equipo
+    # Paso 6: Actualizar el usuario para vincularlo al equipo
     capitan.equipo_tiene = nuevo_Team.Id_team
-    db.commit()  # Guardar el cambio en la base de datos
+
+    # Paso 7: Eliminar solicitudes de ingreso
+    db.query(SolicitudesIngreso).filter(
+        SolicitudesIngreso.documento_usuario == capitan.documento,
+        SolicitudesIngreso.estado != "rechazada"
+    ).delete(synchronize_session=False)
+
+    # Paso 8: Confirmar los cambios finales
+    db.commit()
 
     return nuevo_Team
-
-
 #-------------------------------------partido----------------------------------------------------------------
 @app.post("/crearPartido")
 async def crear_partido(
@@ -935,6 +1585,7 @@ async def crear_partido(
     Documento_Creador_P: str = Form(...),
     reglas: Optional[str] = Form(None),
     como_llegar: Optional[str] = Form(None),
+    lugar: Optional[str] = Form(None),  # ✅ NUEVO CAMPO ACEPTADO
     logomatch: Optional[UploadFile] = File(None),
     imagen_cancha: Optional[UploadFile] = File(None),
     db: Session = Depends(get_db)
@@ -974,8 +1625,8 @@ async def crear_partido(
             reglas=reglas,
             como_llegar=como_llegar,
             goles_local=0,  # Inicializar goles
-            goles_visitantes=0  # Inicializar goles
-            
+            goles_visitantes=0,  # Inicializar goles
+            lugar=lugar  # ✅ NUEVO CAMPO GUARDADO
         )
 
         db.add(nuevo_partido)
@@ -990,37 +1641,104 @@ async def crear_partido(
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Error al crear partido: {str(e)}")
-@app.get("/partidos_finalizados")
-async def partidos_finalizados(db: Session = Depends(get_db)):
-    # Cambiar 'partidos' a un nombre diferente para evitar el conflicto
-    partidos_lista = db.query(PartidosModel).filter(PartidosModel.estado_partido == "finalizado").all()
+MAX_LIMIT = 20
+@app.get("/partidos_finalizados", response_model=PartidosPaginadosResponse)
+async def partidos_finalizados(
+    db: Session = Depends(get_db),
+    skip: int = Query(0, ge=0, description="Número de registros a saltar (offset)"),
+    limit: int = Query(MAX_LIMIT, ge=1, le=MAX_LIMIT, description="Máximo número de registros a devolver (limit)")
+):
+    """
+    Obtiene un conjunto paginado de partidos finalizados para scroll infinito.
+    """
+    # **1. Consulta Paginada**
+    # Consulta (limit + 1) para saber si hay más resultados después del límite.
+    partidos_db_query = db.query(PartidosModel).filter(
+        PartidosModel.estado_partido == "finalizado"
+    ).order_by(desc(PartidosModel.dia))
 
-    if not partidos_lista:
-        raise HTTPException(status_code=404, detail="No hay partidos finalizados")
+    partidos_paginados = partidos_db_query.offset(skip).limit(limit + 1).all()
 
-    # Devolver los datos de los partidos finalizados
-    return [
-        {
+    # **2. Determinar si hay más páginas**
+    tiene_mas = len(partidos_paginados) > limit
+    
+    # Si hay más, eliminamos el último elemento que solo usamos para la comprobación
+    if tiene_mas:
+        partidos_finalizados_db = partidos_paginados[:-1]
+    else:
+        partidos_finalizados_db = partidos_paginados
+
+    if not partidos_finalizados_db and skip == 0:
+        raise HTTPException(status_code=404, detail="No hay partidos finalizados.")
+    
+    # Si no hay resultados en la página solicitada (aunque skip sea > 0)
+    if not partidos_finalizados_db and skip > 0:
+        # Podrías devolver una lista vacía y tiene_mas=False, o un 200 con mensaje si prefieres
+        # Pero seguiremos con el flujo de datos.
+        return PartidosPaginadosResponse(partidos=[], tiene_mas=False)
+
+    # El resto del código de procesamiento (pasos 2, 3, 4 y 5) es **el mismo**
+    # pero ahora se ejecuta solo para los `partidos_finalizados_db` paginados.
+    
+    # 2. Recopilar IDs de equipos y documentos de creadores de manera eficiente
+    # ... (tu lógica existente)
+    ids_equipos = set()
+    documentos_creadores = set()
+    for partido in partidos_finalizados_db:
+        # ... (código para recolectar IDs)
+        if partido.equipo_local and partido.equipo_local.isdigit():
+            ids_equipos.add(int(partido.equipo_local))
+        if partido.equipo_visitante and partido.equipo_visitante.isdigit():
+            ids_equipos.add(int(partido.equipo_visitante))
+        documentos_creadores.add(partido.Documento_Creador_P)
+
+    # 3. Realizar consultas masivas a la base de datos
+    # ... (tu lógica existente)
+    equipos_db = db.query(Equipos).filter(Equipos.Id_team.in_(ids_equipos)).all()
+    creadores_db = db.query(Registro).filter(Registro.documento.in_(documentos_creadores)).all()
+
+    # 4. Crear diccionarios de búsqueda rápida
+    # ... (tu lógica existente)
+    equipos_map = {str(equipo.Id_team): {"id": equipo.Id_team, "nombre": equipo.nombreteam, "logo": equipo.logoTeam} for equipo in equipos_db}
+    creadores_map = {creador.documento: {"documento": creador.documento, "nombre": creador.nombre, "logo": creador.imagen} for creador in creadores_db}
+
+    # 5. Construir la respuesta final (solo para los partidos paginados)
+    partidos_data = []
+    for partido in partidos_finalizados_db:
+        # ... (tu lógica existente para construir `partido_info`)
+        local_data = equipos_map.get(partido.equipo_local, {"id": None, "nombre": partido.equipo_local, "logo": None})
+        visitante_data = equipos_map.get(partido.equipo_visitante, {"id": None, "nombre": partido.equipo_visitante, "logo": None})
+        creador_data = creadores_map.get(partido.Documento_Creador_P, {"documento": partido.Documento_Creador_P, "nombre": "Desconocido", "logo": None})
+
+        resultado_partido_str = ""
+        if partido.goles_local > partido.goles_visitantes:
+            resultado_partido_str = f"Ganador: {local_data['nombre']}"
+        elif partido.goles_visitantes > partido.goles_local:
+            resultado_partido_str = f"Ganador: {visitante_data['nombre']}"
+        else:
+            resultado_partido_str = "Empate"
+
+        partido_info = {
             "id_partido": partido.id_Partido,
             "nombre_partido": partido.name,
-            "logo_partido": partido.logomatch,
-            "fecha": partido.dia,
-            "equipos": [
-                {
-                    "nombre": equipo_local.nombreteam,
-                    "logo": equipo_local.logoTeam
-                },
-                {
-                    "nombre": equipo_visitante.nombreteam,
-                    "logo": equipo_visitante.logoTeam
-                }
-            ]
+            "dia": partido.dia,
+            "logomatch": partido.logomatch,
+            "resultado_partido": {
+                "equipo_local": local_data,
+                "equipo_visitante": visitante_data,
+                "goles_local": partido.goles_local,
+                "goles_visitantes": partido.goles_visitantes,
+                "resultado": resultado_partido_str
+            },
+            "creador": creador_data
         }
-        for partido in partidos_lista
-        if (equipo_local := db.query(Equipos).filter(Equipos.Id_team == partido.equipo_local).first()) and
-           (equipo_visitante := db.query(Equipos).filter(Equipos.Id_team == partido.equipo_visitante).first())
-    ]
+        partidos_data.append(partido_info)
 
+    # **6. Devolver la respuesta paginada**
+    return PartidosPaginadosResponse(
+        partidos=partidos_data, 
+        tiene_mas=tiene_mas
+    )
 
 @app.get("/listar_partidos_filtrados/{documento}/{equipo_local}")
 async def listar_partidos_filtrados(documento: str, equipo_local: str, db: Session = Depends(get_db)):
@@ -1034,8 +1752,8 @@ async def listar_partidos_filtrados(documento: str, equipo_local: str, db: Sessi
             Equipos.nombreteam.label("nombre_equipo"),
             Equipos.logoTeam.label("logo_equipo"),
         )
-        .join(Registro, partidos.Documento_Creador_P == Registro.documento)  # Relacionar con usuarios
-        .join(Equipos, partidos.equipo_local == Equipos.Id_team)  # Relacionar con equipos
+        .join(Registro, partidos.Documento_Creador_P == Registro.documento)
+        .join(Equipos, partidos.equipo_local == Equipos.Id_team)
         .filter(
             partidos.Documento_Creador_P != documento,
             partidos.equipo_local != equipo_local,
@@ -1047,10 +1765,23 @@ async def listar_partidos_filtrados(documento: str, equipo_local: str, db: Sessi
     if not partidos_filtrados:
         raise HTTPException(status_code=404, detail="No hay partidos disponibles según los filtros aplicados.")
 
-    # Devolver directamente la lista de partidos con los datos del creador y equipo local
-    return [
-        {
+    resultado = []
+    for partido, nombre_creador, logo_creador, documento_creador, id_equipo, nombre_equipo, logo_equipo in partidos_filtrados:
+        # Verificar si el equipo ya envió solicitud pendiente (no importa el usuario)
+        solicitud_pendiente = (
+            db.query(SolicitudUnirse)
+            .filter(
+                SolicitudUnirse.id_partido == partido.id_Partido,
+                SolicitudUnirse.id_equipo == equipo_local,
+                SolicitudUnirse.estado == "pendiente"
+            )
+            .first()
+        )
+
+        resultado.append({
             **partido.__dict__,
+            "lugar": partido.lugar,
+            "id_partido": partido.id_Partido,
             "creador": {
                 "documento": documento_creador,
                 "nombre": nombre_creador,
@@ -1060,11 +1791,42 @@ async def listar_partidos_filtrados(documento: str, equipo_local: str, db: Sessi
                 "id": id_equipo,
                 "nombre": nombre_equipo,
                 "logo": logo_equipo,
-            }
-        }
-        for partido, nombre_creador, logo_creador, documento_creador, id_equipo, nombre_equipo, logo_equipo in partidos_filtrados
-    ]
+            },
+            "solicitud_enviada": bool(solicitud_pendiente)
+        })
+    
+    return resultado
+@app.post("/reportar_partido/", status_code=status.HTTP_201_CREATED)
+def reportar_partido(reporte_data: schemas.ReportePartido, db: Session = Depends(get_db)):
+    """
+    Registers a party report in the database.
+    """
+    # Verify that the team exists
+    equipo = db.query(modelo.Equipos).filter(modelo.Equipos.Id_team == reporte_data.id_equipo_reporta).first()
+    usuario = db.query(modelo.Registro).filter(modelo.Registro.documento == reporte_data.documento_reporta).first()
+    
+    if not equipo:
+        raise HTTPException(status_code=404, detail="Equipo no encontrado")
+    if not usuario:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
 
+    # Create a new instance of the Reporte_Partido model
+    db_reporte = modelo.Reporte_Partido(
+        documento_reporta=reporte_data.documento_reporta,
+        id_equipo_reporta=reporte_data.id_equipo_reporta,
+        id_partido_reportado=reporte_data.id_partido_reportado, # ✨ Se agrega este campo
+        motivo=reporte_data.motivo,
+        fecha_reporte=datetime.utcnow()
+    )
+
+    try:
+        db.add(db_reporte)
+        db.commit()
+        db.refresh(db_reporte)
+        return {"message": "Reporte enviado exitosamente", "reporte_id": db_reporte.id_reporte}
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Error al guardar el reporte: {str(e)}")
 @app.get("/listarpartidos/{excluir_name}", response_model=List[Partidos])
 async def listar_partidos(excluir_name: str, db: Session = Depends(get_db)):
     excluir_name = excluir_name.strip().lower()
@@ -1077,36 +1839,143 @@ async def listar_partidos(excluir_name: str, db: Session = Depends(get_db)):
 from modelo import partidos as PartidosModel  # ← O mejor: cambia el nombre del modelo a "Partidos"
 
 @app.get("/partidos_finalizados/{documento}", response_model=List[Partidos])
-async def partidos_finalizados(documento: str, db: Session = Depends(get_db)):
+async def partidos_finalizados(
+    documento: str, 
+    skip: int = 0,
+    limit: int = 10,
+    db: Session = Depends(get_db)
+):
     resultados = db.query(PartidosModel).filter(
         PartidosModel.Documento_Creador_P == documento,
         PartidosModel.estado_partido == "finalizado"
-    ).all()
-
-    if not resultados:
+    ).order_by(PartidosModel.id_Partido.desc()).offset(skip).limit(limit).all() # <-- Uso de offset y limit
+    
+    if not resultados and skip == 0:
         raise HTTPException(status_code=404, detail="No hay partidos finalizados para este usuario.")
-    return resultados
+    return resultados   
 
 @app.get("/partidos_en_espera/{documento}", response_model=List[Partidos])
-async def partidos_en_espera(documento: str, db: Session = Depends(get_db)):
+async def partidos_en_espera(
+    documento: str, 
+    skip: int = 0, # <-- Desplazamiento
+    limit: int = 10, # <-- Límite por página (ej. 10 partidos)
+    db: Session = Depends(get_db)
+):
+    """
+    Recupera partidos en estado 'en_proceso' o 'en_juego' creados por el usuario,
+    aplicando paginación.
+    """
+    
+    # La paginación se aplica aquí
     resultados = db.query(PartidosModel).filter(
         PartidosModel.Documento_Creador_P == documento,
         PartidosModel.estado_partido.in_(["en_proceso", "en_juego"])
-    ).order_by(PartidosModel.id_Partido.desc()).all()
+    ).order_by(PartidosModel.id_Partido.desc()).offset(skip).limit(limit).all()
 
-    if not resultados:
-        raise HTTPException(status_code=404, detail="No hay partidos en espera para este usuario.")
+    # ELIMINADO: La línea 'raise HTTPException(status_code=404, ...)'
+    # Al quitarla, si no hay resultados, se retorna [] con código 200, 
+    # lo cual es lo ideal para la paginación.
+    
     return resultados
 
-@app.get("/partido/{id_partido}", response_model=Partidos)
+@app.get("/partido/{id_partido}")
 async def obtener_partido_por_id(id_partido: int, db: Session = Depends(get_db)):
-    partido = db.query(PartidosModel).filter(
-        PartidosModel.id_Partido == id_partido
-    ).first()
-    if not partido:
-        raise HTTPException(status_code=404, detail="Partido no encontrado.")
-    return partido
+    partido_con_creador = (
+        db.query(
+            PartidosModel,
+            Registro.nombre.label("nombre_creador"),
+            Registro.imagen.label("imagen_creador"),
+            Registro.documento.label("documento_creador")
+        )
+        .join(Registro, PartidosModel.Documento_Creador_P == Registro.documento)
+        .filter(PartidosModel.id_Partido == id_partido)
+        .first()
+    )
 
+    if not partido_con_creador:
+        raise HTTPException(status_code=404, detail="Partido no encontrado.")
+
+    partido, nombre_creador, imagen_creador, documento_creador = partido_con_creador
+
+    return {
+        "id_Partido": partido.id_Partido,
+        "estado":partido.estado_partido,
+        "name": partido.name,
+        "hora": partido.hora,
+        "dia": partido.dia,
+        "lugar": partido.lugar,
+        "apuesta": partido.apuesta,
+        "ubicacionpartido": partido.ubicacionpartido,
+        "logomatch": partido.logomatch,
+        "imagen_cancha": partido.imagen_cancha,
+        "tipo_futbol": partido.tipo_futbol,
+        "equipo_local": partido.equipo_local,
+        "equipo_visitante": partido.equipo_visitante,
+        "estado_partido": partido.estado_partido,
+        "ganador": partido.ganador,
+        "reglas": partido.reglas,
+        "como_llegar": partido.como_llegar,
+        "goles_local": partido.goles_local,
+        "goles_visitantes": partido.goles_visitantes,
+        "creador": {
+            "nombre": nombre_creador,
+            "imagen": imagen_creador,
+            "documento": documento_creador
+        }
+    }
+
+@app.get("/partidos/activos/{id_equipo}", response_model=List[Partidos])
+async def obtener_partidos_activos(
+    id_equipo: str, 
+    skip: int = 0,    # <-- Nuevo: Desde dónde empezar (offset)
+    limit: int = 10,  # <-- Nuevo: Cuántos traer (limit por defecto 10)
+    db: Session = Depends(get_db)
+):
+    """
+    Obtiene partidos activos para un equipo específico con paginación usando app.get.
+    """
+    
+    # 1. Base de la consulta
+    base_query = db.query(partidos).options(
+        joinedload(partidos.creador) 
+    ).filter(
+        or_(
+            partidos.estado_partido == "en_proceso",
+            partidos.estado_partido == "en_juego",
+        ),
+        or_(
+            partidos.equipo_local == id_equipo,
+            partidos.equipo_visitante == id_equipo
+        )
+    )
+
+    # 2. Aplicar paginación (offset y limit)
+    partidos_activos = base_query.offset(skip).limit(limit).all()
+
+    # 3. Manejo de errores para la primera carga
+    if not partidos_activos and skip == 0:
+        # Solo lanza 404 si es la primera página (skip=0) y no hay resultados
+        raise HTTPException(status_code=404, detail="No hay partidos activos para este equipo.")
+
+    # 4. Devolver resultados
+    return partidos_activos
+
+@app.get("/partidos/final/{id_equipo}", response_model=List[Partidos])
+async def obtener_partidos_final(id_equipo: str, db: Session = Depends(get_db)):
+    partidos_activos = db.query(partidos).filter(
+        or_(
+            partidos.estado_partido == "finalizado",
+        ),
+        or_(
+            partidos.equipo_local == id_equipo,
+            partidos.equipo_visitante == id_equipo
+        )
+    ).all()
+
+    if not partidos_activos:
+        raise HTTPException(status_code=404, detail="No hay partidos activos para este equipo.")
+
+    return partidos_activos
 @app.post("/solicitar_unirse/")
 async def solicitar_unirse(solicitud: SolicitudUnirseCreate, db: Session = Depends(get_db)):
     # Verificar si el partido existe
@@ -1122,7 +1991,7 @@ async def solicitar_unirse(solicitud: SolicitudUnirseCreate, db: Session = Depen
     ).first()
 
     if solicitud_existente:
-        raise HTTPException(status_code=400, detail="Solicitud ya enviada por este equipo")
+        raise HTTPException(status_code=400, detail="Solicitud ya enviada por algún miembro de tu equipo")
 
     # Crear la solicitud de unirse
     nueva_solicitud = SolicitudUnirse(
@@ -1245,13 +2114,95 @@ async def actualizar_goles(id_partido: int, goles: GolesUpdate, db: Session = De
     return {"mensaje": "Goles actualizados y partido finalizado", "id_partido": id_partido}
 
 
+@app.delete("/partidos/{id_partido}")
+async def eliminar_partido(id_partido: int, db: Session = Depends(get_db)):
+    """
+    Elimina un partido existente por su ID, asegurando la eliminación de sus solicitudes asociadas.
+    """
+    partido_a_eliminar = db.query(partidos).filter(partidos.id_Partido == id_partido).first()
+
+    if not partido_a_eliminar:
+        raise HTTPException(status_code=404, detail="Partido no encontrado")
+
+    # Paso crucial: Eliminar las solicitudes de unirse al partido relacionadas
+    # Usamos .delete() directamente en la query para mayor eficiencia
+    # synchronize_session=False es a menudo necesario cuando se elimina un conjunto de objetos sin cargarlos primero
+    db.query(SolicitudUnirse).filter(SolicitudUnirse.id_partido == id_partido).delete(synchronize_session=False)
+
+    # Ahora sí, elimina el partido
+    db.delete(partido_a_eliminar)
+
+    # Guarda los cambios en la base de datos
+    db.commit()
+
+    return {"se elimino tu partido correctamente"}
+
+@app.post("/cancelar_partido/{id_partido}/{id_equipo}")
+async def cancelar_partido(id_partido: int, id_equipo: int, db: Session = Depends(get_db)):
+    partido = db.query(partidos).filter(partidos.id_Partido == id_partido).first()
+    if not partido:
+        raise HTTPException(status_code=404, detail="Partido no encontrado")
+
+    equipo = db.query(Equipos).filter(Equipos.Id_team == id_equipo).first()
+    if not equipo:
+        raise HTTPException(status_code=404, detail="Equipo no encontrado")
+
+    try:
+        equipo_local_id = int(partido.equipo_local)
+        equipo_visitante_id = int(partido.equipo_visitante)
+    except Exception:
+        raise HTTPException(status_code=500, detail="Error al convertir IDs de equipos")
+
+    equipo_local_obj = db.query(Equipos).filter(Equipos.Id_team == equipo_local_id).first()
+    equipo_visitante_obj = db.query(Equipos).filter(Equipos.Id_team == equipo_visitante_id).first()
+
+    if id_equipo not in [equipo_local_id, equipo_visitante_id]:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "error": "El equipo no pertenece a este partido",
+                "equipos_participantes": {
+                    "equipo_local": {
+                        "nombre": equipo_local_obj.nombreteam if equipo_local_obj else None,
+                        "id": equipo_local_id
+                    },
+                    "equipo_visitante": {
+                        "nombre": equipo_visitante_obj.nombreteam if equipo_visitante_obj else None,
+                        "id": equipo_visitante_id
+                    }
+                }
+            }
+        )
+
+    if id_equipo == equipo_local_id:
+        partido.goles_local = 0
+        partido.goles_visitantes = 1
+        ganador_obj = equipo_visitante_obj
+    else:
+        partido.goles_local = 1
+        partido.goles_visitantes = 0
+        ganador_obj = equipo_local_obj
+
+    partido.ganador = ganador_obj.Id_team if ganador_obj else None
+    partido.estado_partido = "finalizado"
+
+    db.commit()
+    db.refresh(partido)
+
+    return {
+        "mensaje": "Partido cancelado por inasistencia. El equipo contrario gana 1-0.",
+        "ganador_id": partido.ganador,
+        "id_partido": id_partido
+
+}
 @app.get("/resultado_detallado/{id_partido}")
 async def resultado_detallado(id_partido: int, db: Session = Depends(get_db)):
     # Buscar el partido en la base de datos
     partido = db.query(partidos).filter(partidos.id_Partido == id_partido).first()
     if not partido:
         raise HTTPException(status_code=404, detail="Partido no encontrado")
-    
+
+    # Verificar si el partido ha finalizado
     if partido.estado_partido != "finalizado":
         raise HTTPException(status_code=400, detail="El partido aún no ha finalizado")
 
@@ -1262,61 +2213,82 @@ async def resultado_detallado(id_partido: int, db: Session = Depends(get_db)):
     if not equipo_local or not equipo_visitante:
         raise HTTPException(status_code=404, detail="Uno o ambos equipos no encontrados")
 
+    # Obtener los datos del creador
+    creador = db.query(Registro).filter(Registro.documento == partido.Documento_Creador_P).first()
+    if not creador:
+        raise HTTPException(status_code=404, detail="Creador no encontrado")
+
+    # Datos comunes
+    common_data = {
+        "nombre_partido": partido.name,
+        "logo_partido": partido.logomatch,
+        "id_partido": partido.id_Partido,
+        "fecha": partido.dia,
+        "creador": {
+            "documento": creador.documento,
+            "nombre": creador.nombre,
+            "logo": creador.imagen,
+        },
+    }
+
     # Si fue empate
     if partido.ganador is None or partido.ganador == "Empate":
         return {
-            "nombre_partido": partido.name,
-            "logo_partido": partido.logomatch,
-            "id_partido": partido.id_Partido,
-            "fecha": partido.dia,
+            **common_data,
             "resultado": "Empate",
             "equipos": [
                 {
+                    "id": equipo_local.Id_team,
                     "nombre": equipo_local.nombreteam,
                     "logo": equipo_local.logoTeam,
-                    "goles": partido.goles_local
+                    "goles": partido.goles_local,
                 },
                 {
+                    "id": equipo_visitante.Id_team,
                     "nombre": equipo_visitante.nombreteam,
                     "logo": equipo_visitante.logoTeam,
-                    "goles": partido.goles_visitantes
-                }
-            ]
+                    "goles": partido.goles_visitantes,
+                },
+            ],
         }
 
     # Si hay un ganador
     if str(partido.ganador) == str(equipo_local.Id_team):
         datos_ganador = {
+            "id": equipo_local.Id_team,
             "nombre": equipo_local.nombreteam,
             "logo": equipo_local.logoTeam,
-            "goles": partido.goles_local
+            "goles": partido.goles_local,
         }
         datos_perdedor = {
+            "id": equipo_visitante.Id_team,
             "nombre": equipo_visitante.nombreteam,
             "logo": equipo_visitante.logoTeam,
-            "goles": partido.goles_visitantes
+            "goles": partido.goles_visitantes,
         }
     elif str(partido.ganador) == str(equipo_visitante.Id_team):
         datos_ganador = {
+            "id": equipo_visitante.Id_team,
             "nombre": equipo_visitante.nombreteam,
             "logo": equipo_visitante.logoTeam,
-            "goles": partido.goles_visitantes
+            "goles": partido.goles_visitantes,
         }
         datos_perdedor = {
+            "id": equipo_local.Id_team,
             "nombre": equipo_local.nombreteam,
             "logo": equipo_local.logoTeam,
-            "goles": partido.goles_local
+            "goles": partido.goles_local,
         }
     else:
-        raise HTTPException(status_code=400, detail="Ganador no coincide con los equipos del partido")
+        raise HTTPException(
+            status_code=400, detail="Ganador no coincide con los equipos del partido"
+        )
 
     return {
-        "nombre_partido": partido.name,
-        "logo_partido": partido.logomatch,
+        **common_data,
         "ganador": datos_ganador,
-        "perdedor": datos_perdedor
+        "perdedor": datos_perdedor,
     }
-
 
 @app.post("/actualizar_puntos/{id_partido}")
 async def actualizar_puntos(id_partido: int, db: Session = Depends(get_db)):
@@ -1459,23 +2431,227 @@ async def crear_torneo(
 
     return {"mensaje": "Torneo creado exitosamente", "torneo": nuevo_torneo.id_torneo}
 
+@app.get("/torneosDisponibles/{documento_usuario}")
+async def obtener_torneos_disponibles(documento_usuario: str, db: Session = Depends(get_db)):
+    # 1. Obtener el usuario para saber su equipo
+    usuario = db.query(Registro).filter(Registro.documento == documento_usuario).first()
+    if not usuario:
+        return {"mensaje": "Usuario no encontrado."}
 
-@app.get("/torneosDisponibles/{documento_creador}")
-async def obtener_torneos_disponibles(documento_creador: str, db: Session = Depends(get_db)):
-    # Filtrar los torneos que no sean del creador especificado
+    equipo_id = usuario.equipo_tiene
+
+    # 2. Obtener torneos que no sean del usuario y estén en estado "en espera"
     torneos = db.query(Torneos).filter(
-        Torneos.documento_creador != documento_creador  # Excluir los torneos del creador especificado
+        Torneos.documento_creador != documento_usuario,
+        Torneos.estado == "en espera"
     ).all()
 
     if not torneos:
         return {"mensaje": "No se encontraron torneos disponibles."}
 
-    return {"mensaje": "Torneos disponibles encontrados", "torneos": torneos}
+    torneos_con_info = []
 
+    for torneo in torneos:
+        creador = db.query(Registro).filter(Registro.documento == torneo.documento_creador).first()
+
+        solicitud_existente = db.query(SolicitudesTorneo).filter(
+            and_(
+                SolicitudesTorneo.id_torneo == torneo.id_torneo,
+                SolicitudesTorneo.id_equipo == str(equipo_id)
+            )
+        ).first()
+
+        torneo_info = {
+            "id_torneo": torneo.id_torneo,
+            "nombre": torneo.nombre,
+            "documento_creador": torneo.documento_creador,
+            "tp_futbol": torneo.tp_futbol,
+            "tipo_torneo": torneo.tipo_torneo,
+            "fecha_inicio": torneo.fecha_inicio,
+            "ubicacion": torneo.ubicacion,
+            "como_llegar": torneo.como_llegar,
+            "lugar": torneo.lugar,
+            "imagen_cancha": torneo.imagen_cancha,
+            "numero_participantes": torneo.numero_participantes,
+            "premiacion": torneo.premiacion,
+            "reglas": torneo.reglas,
+            "categorias": torneo.categorias,
+            "costo_inscripcion": torneo.costo_inscripcion,
+            "torneo_logo": torneo.torneo_logo,
+            "estado": torneo.estado,
+            "id_ganador": torneo.id_ganador,
+            "creador": {
+                "documento": creador.documento,
+                "nombre": creador.nombre,
+                "imagen": creador.imagen
+            },
+            "equipo_envio_solicitud": solicitud_existente is not None
+        }
+
+        torneos_con_info.append(torneo_info)
+
+    return {
+        "mensaje": "Torneos disponibles encontrados",
+        "torneos": torneos_con_info
+    }
+
+@app.get("/torneos_info/{id_torneo}")
+async def obtener_info_torneo(id_torneo: str, db: Session = Depends(get_db)):
+    """
+    Obtiene la información detallada de un torneo por su ID.
+    """
+    # 1. Obtener el torneo por su ID
+    torneo = db.query(Torneos).filter(Torneos.id_torneo == id_torneo).first()
+    
+    # 2. Si el torneo no se encuentra, retornar un error 404
+    if not torneo:
+        raise HTTPException(status_code=404, detail="Torneo no encontrado.")
+    
+    # 3. Obtener la información del creador del torneo
+    creador = db.query(Registro).filter(Registro.documento == torneo.documento_creador).first()
+    
+    # 4. Construir el objeto de respuesta
+    torneo_info = {
+        "id_torneo": torneo.id_torneo,
+        "nombre": torneo.nombre,
+        "documento_creador": torneo.documento_creador,
+        "tp_futbol": torneo.tp_futbol,
+        "tipo_torneo": torneo.tipo_torneo,
+        "fecha_inicio": torneo.fecha_inicio,
+        "ubicacion": torneo.ubicacion,
+        "como_llegar": torneo.como_llegar,
+        "lugar": torneo.lugar,
+        "imagen_cancha": torneo.imagen_cancha,
+        "numero_participantes": torneo.numero_participantes,
+        "premiacion": torneo.premiacion,
+        "reglas": torneo.reglas,
+        "categorias": torneo.categorias,
+        "costo_inscripcion": torneo.costo_inscripcion,
+        "torneo_logo": torneo.torneo_logo,
+        "estado": torneo.estado,
+        "id_ganador": torneo.id_ganador,
+        "creador": {
+            "documento": creador.documento,
+            "nombre": creador.nombre,
+            "imagen": creador.imagen
+        } if creador else None # Maneja el caso si el creador no se encuentra
+    }
+    
+    return {
+        "mensaje": "Información del torneo encontrada",
+        "torneo": torneo_info
+    }
+
+@app.get("/torneos_informacion/{id_torneo}")
+async def obtener_info_torneo(id_torneo: str, db: Session = Depends(get_db)):
+    """
+    Obtiene la información detallada de un torneo por su ID.
+    """
+    # 1. Obtener el torneo por su ID
+    torneo = db.query(Torneos).filter(Torneos.id_torneo == id_torneo).first()
+    
+    # 2. Si el torneo no se encuentra, retornar un error 404
+    if not torneo:
+        raise HTTPException(status_code=404, detail="Torneo no encontrado.")
+    
+    # 3. Obtener la información del creador del torneo
+    creador = db.query(Registro).filter(Registro.documento == torneo.documento_creador).first()
+    
+    # 4. Construir el objeto de respuesta
+    torneo_info = {
+        "id_torneo": torneo.id_torneo,
+        "nombre": torneo.nombre,
+        "documento_creador": torneo.documento_creador,
+        "tp_futbol": torneo.tp_futbol,
+        "tipo_torneo": torneo.tipo_torneo,
+        "fecha_inicio": torneo.fecha_inicio,
+        "ubicacion": torneo.ubicacion,
+        "como_llegar": torneo.como_llegar,
+        "lugar": torneo.lugar,
+        "imagen_cancha": torneo.imagen_cancha,
+        "numero_participantes": torneo.numero_participantes,
+        "premiacion": torneo.premiacion,
+        "reglas": torneo.reglas,
+        "categorias": torneo.categorias,
+        "costo_inscripcion": torneo.costo_inscripcion,
+        "torneo_logo": torneo.torneo_logo,
+        "estado": torneo.estado,
+        "id_ganador": torneo.id_ganador,
+        "creador": {
+            "documento": creador.documento,
+            "nombre": creador.nombre,
+            "imagen": creador.imagen
+        } if creador else None # Maneja el caso si el creador no se encuentra
+    }
+    
+    return {
+        "mensaje": "Información del torneo encontrada",
+        "torneo": torneo_info
+    }
+
+@app.get("/torneo/{id_torneo}/estado_equipo/{documento_usuario}", response_model=StatusTorneoResponse)
+def get_estado_equipo_torneo(id_torneo: int, documento_usuario: str, db: Session = Depends(get_db)):
+    # 1. Buscar al usuario y su equipo
+    usuario = db.query(Registro).filter(Registro.documento == documento_usuario).first()
+    if not usuario:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
+
+    id_equipo = usuario.equipo_tiene
+    
+    # 2. Verificar si el usuario es el creador del torneo
+    torneo = db.query(Torneos).filter(Torneos.id_torneo == id_torneo).first()
+    if not torneo:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Torneo no encontrado")
+
+    if torneo.documento_creador == documento_usuario:
+        # Si el usuario es el creador, no importa si tiene un equipo
+        # o si su equipo está en el torneo, tiene acceso total.
+        return StatusTorneoResponse(
+            estado="creador",
+            nombre_equipo=None,
+            id_equipo=None,
+            es_creador=True
+        )
+
+    # Si no es el creador, verificamos su equipo.
+    if id_equipo == 0:
+        # El usuario no tiene equipo, por lo tanto no puede tener acceso como miembro
+        return StatusTorneoResponse(
+            estado="no_miembro",
+            nombre_equipo=None,
+            id_equipo=None,
+            es_creador=False
+        )
+
+    equipo = db.query(Equipos).filter(Equipos.Id_team == id_equipo).first()
+    if not equipo:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Equipo no encontrado")
+
+    # 3. Verificar el estado de la solicitud del equipo del usuario
+    solicitud = db.query(SolicitudesTorneo).filter(
+        SolicitudesTorneo.id_torneo == id_torneo,
+        SolicitudesTorneo.id_equipo == str(id_equipo)
+    ).first()
+
+    if solicitud:
+        return StatusTorneoResponse(
+            estado=solicitud.estado,
+            nombre_equipo=equipo.nombreteam,
+            id_equipo=equipo.Id_team,
+            es_creador=False
+        )
+    else:
+        # El equipo no ha enviado solicitud para este torneo
+        return StatusTorneoResponse(
+            estado="no_miembro",
+            nombre_equipo=equipo.nombreteam,
+            id_equipo=equipo.Id_team,
+            es_creador=False
+        )
 @app.get("/torneosFinalizados/{documento_creador}")
 async def obtener_torneos_finalizados(documento_creador: str, db: Session = Depends(get_db)):
     # Filtrar los torneos por el documento del creador y estado 'finalizado'
-    torneos = db.query(Torneos).filter(
+    torneos = db.query(Torneos).filter( 
         Torneos.documento_creador == documento_creador, 
         Torneos.estado == "terminado"
     ).all()
@@ -1497,8 +2673,36 @@ async def obtener_torneos_en_estado(documento_creador: str, db: Session = Depend
         return {"mensaje": "No se encontraron torneos en espera o en sorteo para este creador."}
 
     return {"mensaje": "Torneos en espera o en sorteo encontrados", "torneos": torneos}
+@app.get("/torneos_por_equipo/{id_equipo}")
+async def obtener_torneos_por_equipo(id_equipo: str, db: Session = Depends(get_db)):
+    torneos = (
+        db.query(Torneos, Registro)
+        .join(SolicitudesTorneo, Torneos.id_torneo == SolicitudesTorneo.id_torneo)
+        .join(Registro, Registro.documento == Torneos.documento_creador)
+        .filter(
+            SolicitudesTorneo.id_equipo == id_equipo,
+            SolicitudesTorneo.estado.in_(["aceptado", "eliminado", "retirado"]),
+            Torneos.estado.in_(["en espera", "en juego"])
+        )
+        .all()
+    )
 
+    if not torneos:
+        raise HTTPException(status_code=404, detail="No se encontraron torneos para este equipo")
 
+    resultado = []
+    for torneo, creador in torneos:
+        torneo_dict = torneo.__dict__.copy()
+        torneo_dict["documento_creador"] = creador.documento
+        torneo_dict["nombre_creador"] = creador.nombre
+        torneo_dict["logo_creador"] = creador.imagen
+        resultado.append(torneo_dict)
+
+    return {
+        "mensaje": "Torneos encontrados para el equipo",
+        "torneos": resultado
+    }
+        
 
 # endpoint para actualizar el estado de los torneos 
 @app.put("/actualizar_estado_torneo/{id_torneo}")
@@ -1525,9 +2729,6 @@ async def obtener_estado_torneo(id_torneo: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Torneo no encontrado")
 
     return {"estado": torneo.estado}
-
-
-
 
 @app.get("/equiposensorteo/{id_equipo}")
 async def obtener_equipos_en_sorteo(id_equipo: int, db: Session = Depends(get_db)):
@@ -1658,22 +2859,12 @@ async def gestionar_solicitud(id_solicitud: int, estado: str, db: Session = Depe
     # Solo el creador del torneo puede gestionar las solicitudes
     torneo = db.query(Torneos).filter(Torneos.id_torneo == (solicitud.id_torneo if solicitud else None)).first() if estado != "iniciar" else None
 
-    # Si el estado es "iniciar", buscamos el torneo por id_solicitud como id_torneo
-    if estado == "iniciar":
-        torneo = db.query(Torneos).filter(Torneos.id_torneo == id_solicitud).first()
-        if not torneo:
-            raise HTTPException(status_code=404, detail="Torneo no encontrado")
-        if torneo.estado == "en juego":
-            return {"mensaje": "El torneo ya está en juego"}
-        torneo.estado = "en juego"
-        db.commit()
-        db.refresh(torneo)
-        return {"mensaje": "Torneo iniciado manualmente", "torneo": torneo.id_torneo}
-
     if estado == "aceptado":
         solicitud.estado = "aceptado"
-        if len([s for s in torneo.solicitudes if s.estado == "aceptado"]) >= torneo.numero_participantes:
-            torneo.estado = "en juego"  # Cambia el estado cuando se llena el número de participantes
+        num_aceptadas = len([s for s in torneo.solicitudes if s.estado == "aceptado"])
+        if num_aceptadas >= 10: # Por ejemplo, si quieres 10 o más solicitudes aceptadas
+            print("¡El torneo ya tiene 10 o más solicitudes aceptadas!")
+        # Aquí podrías, por ejemplo, cerrar las admisiones
     elif estado == "rechazado":
         solicitud.estado = "rechazado"
 
@@ -1681,6 +2872,44 @@ async def gestionar_solicitud(id_solicitud: int, estado: str, db: Session = Depe
     db.refresh(solicitud)
     return {"mensaje": f"Solicitud {estado} con éxito", "solicitud": solicitud.id_solicitud}
 
+@app.put("/torneos/{id_torneo}/estado")
+async def actualizar_estado_torneo(id_torneo: int, nuevo_estado: str, db: Session = Depends(get_db)):
+    # Definir los estados válidos para el torneo
+    estados_validos_torneo = ["creado", "en juego", "finalizado", "cancelado", "abierto", "cerrado"] # Asegúrate de listar todos los estados que manejes
+
+    if nuevo_estado not in estados_validos_torneo:
+        raise HTTPException(status_code=400, detail=f"Estado de torneo inválido: '{nuevo_estado}'. Los estados válidos son: {', '.join(estados_validos_torneo)}")
+
+    torneo = db.query(Torneos).filter(Torneos.id_torneo == id_torneo).first()
+
+    if not torneo:
+        raise HTTPException(status_code=404, detail="Torneo no encontrado.")
+
+    # Validaciones específicas para cambiar a "en juego"
+    if nuevo_estado == "en juego":
+        # 1. Verificar el número de equipos aceptados
+        equipos_aceptados_count = db.query(SolicitudesTorneo).filter(
+            SolicitudesTorneo.id_torneo == id_torneo,
+            SolicitudesTorneo.estado == "aceptado"
+        ).count()
+        min_participantes_para_iniciar = 3 # Puedes ajustar este valor o tomarlo de `torneo.min_participantes`
+
+        if equipos_aceptados_count < min_participantes_para_iniciar:
+            raise HTTPException(
+                status_code=400,
+                detail=f"No se puede iniciar el torneo. Se requieren al menos {min_participantes_para_iniciar} equipos aceptados, pero solo hay {equipos_aceptados_count}."
+            )
+        
+        # 2. Asegurarse de que el torneo no esté ya en un estado final o en juego
+        if torneo.estado in ["en juego", "finalizado", "cancelado"]:
+            raise HTTPException(
+                status_code=400,
+                detail=f"El torneo ya está en estado '{torneo.estado}' y no puede ser iniciado."
+            )
+    torneo.estado = nuevo_estado
+    db.commit()
+    db.refresh(torneo)
+    return {"mensaje": f"Estado del torneo actualizado a '{nuevo_estado}'", "id_torneo": torneo.id_torneo, "nuevo_estado": torneo.estado}
 
 @app.get("/listartorneosi/{documento_creador}", response_model=List[Torneo])
 async def listar_torneos(documento_creador: str, db: Session = Depends(get_db)):
@@ -1767,19 +2996,655 @@ async def solicitudes_rechazadas(id_torneo: int, db: Session = Depends(get_db)):
         })
 
     return resultado
+
+
+@app.get("/solicitudes_eliminadas/{id_torneo}")
+async def solicitudes_eliminadas(id_torneo: int, db: Session = Depends(get_db)):
+   
+    # Consulta las solicitudes de torneo que están en estado "eliminado"
+    # y únelas con la información del equipo.
+    solicitudes = (
+        db.query(SolicitudesTorneo, Equipos)
+        .join(Equipos, SolicitudesTorneo.id_equipo == Equipos.Id_team)
+        .filter(SolicitudesTorneo.id_torneo == id_torneo)
+        .filter(SolicitudesTorneo.estado == "eliminado") # Filtra por el estado "eliminado"
+        .all()
+    )
+
+    # Si no se encuentran solicitudes, devuelve un mensaje indicando que no hay.
+    if not solicitudes:
+        return {"mensaje": "No hay solicitudes eliminadas para este torneo."}
+
+    # Formatea los resultados en una lista de diccionarios.
+    resultado = []
+    for solicitud, equipo in solicitudes:
+        resultado.append({
+            "id_solicitud": solicitud.id_solicitud,
+            "id_equipo": equipo.Id_team,
+            "nombre_equipo": equipo.nombreteam,
+            "logo_equipo": equipo.logoTeam,
+            "estado": solicitud.estado
+        })
+
+    return resultado
+
+
+@app.put("/solicitud_torneo/eliminar/{id_torneo}/{id_equipo}")
+async def eliminar_solicitud_torneo(id_torneo: int, id_equipo: int, db: Session = Depends(get_db)):
+    # Busca la solicitud de torneo por id_torneo y id_equipo
+    solicitud = (
+        db.query(SolicitudesTorneo)
+        .filter(SolicitudesTorneo.id_torneo == id_torneo)
+        .filter(SolicitudesTorneo.id_equipo == id_equipo)
+        .first()
+    )
+
+    # Si la solicitud no se encuentra, devuelve un error 404
+    if not solicitud:
+        raise HTTPException(
+            status_code=404, detail="Solicitud de torneo no encontrada para el torneo y equipo especificados."
+        )
+
+    # Cambia el estado a "eliminado"
+    solicitud.estado = "eliminado"
+
+    # Guarda los cambios en la base de datos
+    db.commit()
+    # Refresca el objeto para obtener los datos actualizados de la base de datos
+    db.refresh(solicitud)
+
+    return {"mensaje": f"El estado de la solicitud para el torneo {id_torneo} y equipo {id_equipo} ha sido cambiado a 'eliminado'."}
+
+@app.put("/solicitud_torneo/repichaje/{id_torneo}/{id_equipo}")
+async def repichaje_solicitud_torneo(id_torneo: int, id_equipo: int, db: Session = Depends(get_db)):
+   
+    # Busca la solicitud de torneo por id_torneo y id_equipo
+    solicitud = (
+        db.query(SolicitudesTorneo)
+        .filter(SolicitudesTorneo.id_torneo == id_torneo)
+        .filter(SolicitudesTorneo.id_equipo == id_equipo)
+        .first()
+    )
+
+    # Si la solicitud no se encuentra, devuelve un error 404
+    if not solicitud:
+        raise HTTPException(
+            status_code=404, detail="Solicitud de torneo no encontrada para el torneo y equipo especificados."
+        )
+
+    # Cambia el estado a "aceptado"
+    solicitud.estado = "aceptado"
+
+    # Guarda los cambios en la base de datos
+    db.commit()
+    # Refresca el objeto para obtener los datos actualizados de la base de datos
+    db.refresh(solicitud)
+
+    return {"mensaje": f"El estado de la solicitud para el torneo {id_torneo} y equipo {id_equipo} ha sido cambiado a 'aceptado' (repichaje exitoso)."}
+
+
+from sqlalchemy.exc import SQLAlchemyError
+from schemas import EnfrentamientoCreate
+
+
+@app.post("/agregar-enfrentamiento")
+async def agregar_enfrentamiento(enfrentamiento: EnfrentamientoCreate, db: Session = Depends(get_db)):
+    try:
+        sql = text("""
+            INSERT INTO Enfrentamientos (
+                id_torneo, fecha, hora, equipo_a, equipo_b, resultado_a, resultado_b, ganador
+            ) VALUES (
+                :id_torneo, :fecha, :hora, :equipo_a, :equipo_b, :resultado_a, :resultado_b, :ganador
+            );
+        """)
+        db.execute(sql, {
+            "id_torneo": enfrentamiento.id_torneo,
+            "fecha": enfrentamiento.fecha,
+            "hora": enfrentamiento.hora,
+            "equipo_a": enfrentamiento.equipo_a,
+            "equipo_b": enfrentamiento.equipo_b,
+            "resultado_a": enfrentamiento.resultado_a,
+            "resultado_b": enfrentamiento.resultado_b,
+            "ganador": enfrentamiento.ganador
+        })
+        db.commit()
+        return {"mensaje": "Enfrentamiento agregado correctamente."}
+    except SQLAlchemyError as e:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
+@app.get("/enfrentamientos_torneo/{id_torneo}", response_model=List[Dict[str, Any]])
+async def obtener_enfrentamientos_torneo(id_torneo: int, db: Session = Depends(get_db)):
+    enfrentamientos = (
+        db.query(Enfrentamientos)
+        .filter(
+            Enfrentamientos.id_torneo == id_torneo,
+            Enfrentamientos.estado == "En espera"
+        )
+        .all()
+    )
+
+    # Si no se encuentran enfrentamientos en espera para el torneo, devuelve un error 404
+    if not enfrentamientos:
+        raise HTTPException(
+            status_code=404, detail=f"No se encontraron enfrentamientos 'En espera' para el torneo con ID {id_torneo}."
+        )
+
+    resultado = []
+    for enfrentamiento in enfrentamientos:
+        resultado.append({
+            "id_enfrentamiento": enfrentamiento.id_enfrentamiento,
+            "id_torneo": enfrentamiento.id_torneo,
+            "fecha": enfrentamiento.fecha,
+            "hora": enfrentamiento.hora,
+            "equipo_a": enfrentamiento.equipo_a,
+            "equipo_b": enfrentamiento.equipo_b,
+            "resultado_a": enfrentamiento.resultado_a,
+            "resultado_b": enfrentamiento.resultado_b,
+            "ganador": enfrentamiento.ganador
+        })
+
+    return resultado
+@app.get("/enfrentamientos/{id_enfrentamiento}/equipos")
+async def obtener_equipos_enfrentamiento(id_enfrentamiento: int, db: Session = Depends(get_db)):
+    enfrentamiento = (
+        db.query(Enfrentamientos)
+        .filter(Enfrentamientos.id_enfrentamiento == id_enfrentamiento)
+        .first()
+    )
+
+    if not enfrentamiento:
+        raise HTTPException(status_code=404, detail="Enfrentamiento no encontrado")
+
+    def obtener_info_equipo(id_equipo: int):
+        equipo = db.query(Equipos).filter(Equipos.Id_team == id_equipo).first()
+        if not equipo:
+            return None
+
+        miembros = (
+            db.query(Registro)
+            .filter(Registro.equipo_tiene == id_equipo)
+            .all()
+        )
+
+        miembros_info = [
+            {
+                "documento": miembro.documento,  # <-- Usar 'documento' en lugar de 'id'
+                "nombre": miembro.nombre,
+                "imagen": miembro.imagen     # <-- Usar 'imagen' en lugar de 'logo'
+            }
+            for miembro in miembros
+        ]
+
+        return {
+            "id": equipo.Id_team,
+            "nombre": equipo.nombreteam,
+            "logo": equipo.logoTeam,
+            "miembros": miembros_info
+        }
+
+    equipo_a_info = obtener_info_equipo(enfrentamiento.equipo_a)
+    equipo_b_info = obtener_info_equipo(enfrentamiento.equipo_b)
+
+    return {
+        "equipo_a": equipo_a_info,
+        "equipo_b": equipo_b_info
+    }
+@app.get("/enfrentamientos/{id_enfrentamiento}/creador_torneo")
+async def get_creador_torneo_from_enfrentamiento(
+    id_enfrentamiento: int, 
+    db: Session = Depends(get_db)
+):
+    """
+    Obtiene el documento del creador, el nombre y el ID del torneo al que pertenece un enfrentamiento.
+    """
+    enfrentamiento = db.query(Enfrentamientos).filter(
+        Enfrentamientos.id_enfrentamiento == id_enfrentamiento
+    ).first()
+    
+    if not enfrentamiento:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, 
+            detail="Enfrentamiento no encontrado"
+        )
+        
+    torneo = db.query(Torneos).filter(
+        Torneos.id_torneo == enfrentamiento.id_torneo
+    ).first()
+    
+    if not torneo:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, 
+            detail="Torneo asociado no encontrado"
+        )
+    
+    return {
+        "creador_documento": torneo.documento_creador,
+        "nombre_torneo": torneo.nombre,
+        "id_torneo": torneo.id_torneo  # Agregamos el ID del torneo
+    }
+@app.get("/enfrentamientos/{id_enfrentamiento}/estado")
+async def get_estado_enfrentamiento(
+    id_enfrentamiento: int, 
+    db: Session = Depends(get_db)
+):
+    """
+    Obtiene el estado de un enfrentamiento específico.
+    """
+    enfrentamiento = db.query(Enfrentamientos).filter(
+        Enfrentamientos.id_enfrentamiento == id_enfrentamiento
+    ).first()
+    
+    if not enfrentamiento:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, 
+            detail="Enfrentamiento no encontrado"
+        )
+    
+    return {"estado": enfrentamiento.estado}
+@app.delete("/enfrentamientos/{id_enfrentamiento}/cancelar")
+async def cancelar_enfrentamiento(id_enfrentamiento: int, db: Session = Depends(get_db)):
+  
+    try:
+        # Busca el enfrentamiento por su ID
+        enfrentamiento = db.query(Enfrentamientos).filter(Enfrentamientos.id_enfrentamiento == id_enfrentamiento).first()
+
+        # Si el enfrentamiento no se encuentra, devuelve un error 404
+        if not enfrentamiento:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Enfrentamiento con ID {id_enfrentamiento} no encontrado."
+            )
+
+        # Elimina el enfrentamiento de la base de datos
+        db.delete(enfrentamiento)
+        db.commit() # Confirma la eliminación
+
+        return {"mensaje": f"Enfrentamiento con ID {id_enfrentamiento} cancelado exitosamente."}
+
+    except SQLAlchemyError as e:
+        db.rollback() # Si hay un error, revierte la transacción
+        # Al no especificar 'status_code', FastAPI por defecto usará 500 para errores internos
+        raise HTTPException(
+            detail=f"Error al cancelar el enfrentamiento: {str(e)}"
+        )   
+    
+@app.get(
+    "/equipos/{Id_team}",
+    response_model=DatosTeams,
+    status_code=status.HTTP_200_OK,
+    summary="Obtener un equipo por ID",
+    description="Recupera la información completa de un equipo, incluyendo su nombre y logo, por su ID."
+)
+def get_equipo_by_id(Id_team: int, db: Session = Depends(get_db)):
+    """
+    Obtiene la información de un equipo por su identificador único.
+
+    - **Id_team**: El ID del equipo a buscar.
+    """
+    # Busca el equipo por su ID en la base de datos
+    equipo = db.query(Equipos).filter(Equipos.Id_team == Id_team).first()
+    
+    # Si el equipo no se encuentra, levanta una excepción HTTP 404
+    if not equipo:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Equipo con ID {Id_team} no encontrado"
+        )
+    
+    # Devuelve el equipo encontrado, FastAPI lo serializará con el esquema DatosTeams
+    return equipo
+
+@app.put("/torneos/{id_torneo}/finalizar")
+async def finalizar_torneo(
+    id_torneo: int,
+    id_ganador: int,  # ID del equipo ganador
+    db: Session = Depends(get_db)
+):
+    try:
+        # Verifica si el torneo existe
+        torneo = db.query(Torneos).filter(Torneos.id_torneo == id_torneo).first()
+        if not torneo:
+            raise HTTPException(status_code=404, detail=f"Torneo con ID {id_torneo} no encontrado.")
+
+        # Actualiza el estado del torneo y asigna el ganador
+        torneo.estado = "terminado"
+        torneo.id_ganador = id_ganador
+
+        # Actualiza los estados de los equipos en SolicitudesTorneo
+        solicitudes = db.query(SolicitudesTorneo).filter(SolicitudesTorneo.id_torneo == id_torneo).all()
+        for solicitud in solicitudes:
+            if solicitud.id_equipo == str(id_ganador):  # id_equipo es String, así que comparamos como string
+                solicitud.estado = "ganador"
+            else:
+                solicitud.estado = "eliminado"
+
+        db.commit()
+        db.refresh(torneo)
+
+        return {
+            "mensaje": f"Torneo '{torneo.nombre}' (ID: {id_torneo}) finalizado exitosamente.",
+            "ganador_id": id_ganador,
+            "equipos_actualizados": len(solicitudes)
+        }
+
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Error al finalizar el torneo: {str(e)}")
+
+
+
+@app.get("/torneos/{id_torneo}/resultados_final", response_model=ResultadoTorneoCompletoResponse)
+async def obtener_resultados_completos(id_torneo: int, db: Session = Depends(get_db)):
+    # Obtener torneo
+    torneo = db.query(Torneos).filter(Torneos.id_torneo == id_torneo).first()
+    if not torneo:
+        raise HTTPException(status_code=404, detail="Torneo no encontrado.")
+
+    # Obtener creador del torneo
+    creador = db.query(Registro).filter(Registro.documento == torneo.documento_creador).first()
+
+    if not creador:
+        raise HTTPException(status_code=404, detail="Creador del torneo no encontrado.")
+
+    # Obtener equipo ganador
+    ganador_solicitud = db.query(SolicitudesTorneo).filter(
+        SolicitudesTorneo.id_torneo == id_torneo,
+        SolicitudesTorneo.estado == "ganador"
+    ).first()
+
+    if not ganador_solicitud:
+        raise HTTPException(status_code=404, detail="No se encontró equipo ganador para este torneo.")
+
+    equipo_ganador = db.query(Equipos).filter(Equipos.Id_team == int(ganador_solicitud.id_equipo)).first()
+
+    # Obtener perdedores
+    perdedores_solicitudes = db.query(SolicitudesTorneo).filter(
+        SolicitudesTorneo.id_torneo == id_torneo,
+        SolicitudesTorneo.estado == "eliminado"
+    ).all()
+
+    equipos_perdedores = []
+    for solicitud in perdedores_solicitudes:
+        equipo = db.query(Equipos).filter(Equipos.Id_team == int(solicitud.id_equipo)).first()
+        if equipo:
+            equipos_perdedores.append(EquipoResponse(
+                id=equipo.Id_team,
+                nombre=equipo.nombreteam,
+                logo=equipo.logoTeam
+            ))
+
+    return ResultadoTorneoCompletoResponse(
+        torneo=TorneoResponse(
+            id=torneo.id_torneo,
+            nombre=torneo.nombre,
+            tipo=torneo.tp_futbol,
+            ubicacion=torneo.ubicacion,
+            fecha_inicio=torneo.fecha_inicio,
+            estado=torneo.estado,
+            logo=torneo.torneo_logo,
+            premiacion=torneo.premiacion,
+            categorias=torneo.categorias,
+            costo_inscripcion=torneo.costo_inscripcion,
+            reglas=torneo.reglas,
+            creador=CreadorResponse(
+                documento=creador.documento,
+                nombre=creador.nombre,
+                imagen=creador.imagen
+            )
+        ),
+        ganador=EquipoResponse(
+            id=equipo_ganador.Id_team,
+            nombre=equipo_ganador.nombreteam,
+            logo=equipo_ganador.logoTeam
+        ),
+        perdedores=equipos_perdedores
+    )
+@app.get("/torneos/{id_torneo}/participantes", response_model=List[ParticipanteResponse])
+async def obtener_participantes_torneo(id_torneo: int, db: Session = Depends(get_db)):
+    # 1. Verificar si el torneo existe
+    torneo = db.query(Torneos).filter(Torneos.id_torneo == id_torneo).first()
+    if not torneo:
+        raise HTTPException(status_code=404, detail="Torneo no encontrado.")
+
+    # 2. Consultar todas las solicitudes del torneo
+    # Usamos un join para obtener los datos del equipo y el estado de la solicitud en una sola consulta
+    participantes = db.query(SolicitudesTorneo, Equipos).join(
+        Equipos, SolicitudesTorneo.id_equipo == Equipos.Id_team
+    ).filter(SolicitudesTorneo.id_torneo == id_torneo).all()
+
+    # 3. Formatear la respuesta
+    # Si no hay participantes, se retorna una lista vacía
+    if not participantes:
+        return []
+
+    lista_participantes = []
+    for solicitud, equipo in participantes:
+        participante_data = ParticipanteResponse(
+            id=equipo.Id_team,
+            nombre=equipo.nombreteam,
+            logo=equipo.logoTeam,
+            estado=solicitud.estado
+        )
+        lista_participantes.append(participante_data)
+
+    return lista_participantes
+
+
+@app.get("/equipos/{id_equipo}/torneos", response_model=List[dict])
+async def obtener_torneos_equipo_activos(id_equipo: str, db: Session = Depends(get_db)):
+    try:
+        # Buscar solicitudes aceptadas de este equipo
+        solicitudes = db.query(SolicitudesTorneo).filter(
+            SolicitudesTorneo.id_equipo == id_equipo,
+            SolicitudesTorneo.estado == "aceptado"
+        ).all()
+
+        if not solicitudes:
+            return []
+
+        # Obtener los IDs de los torneos
+        ids_torneos = [s.id_torneo for s in solicitudes]
+
+        # Buscar torneos en estado "en espera" o "en juego"
+        torneos = db.query(Torneos).filter(
+            Torneos.id_torneo.in_(ids_torneos),
+            Torneos.estado.in_(["en espera", "en juego"])
+        ).all()
+
+        # Convertir los torneos a diccionario, excluyendo atributos internos de SQLAlchemy
+        resultado = []
+        for t in torneos:
+            torneo_dict = {
+                "id_torneo": t.id_torneo,
+                "nombre": t.nombre,
+                "documento_creador": t.documento_creador,
+                "tp_futbol": t.tp_futbol,
+                "tipo_torneo": t.tipo_torneo,
+                "fecha_inicio": t.fecha_inicio,
+                "ubicacion": t.ubicacion,
+                "como_llegar": t.como_llegar,
+                "lugar": t.lugar,
+                "imagen_cancha": t.imagen_cancha,
+                "numero_participantes": t.numero_participantes,
+                "premiacion": t.premiacion,
+                "reglas": t.reglas,
+                "categorias": t.categorias,
+                "costo_inscripcion": t.costo_inscripcion,
+                "torneo_logo": t.torneo_logo,
+                "estado": t.estado,
+                "id_ganador": t.id_ganador
+            }
+            resultado.append(torneo_dict)
+
+        return resultado
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.put("/enfrentamientos/{id_enfrentamiento}/resultado")
+async def registrar_resultado_enfrentamiento(
+    id_enfrentamiento: int,
+    # Aquí está el cambio: Espera un modelo Pydantic en el cuerpo de la solicitud
+    resultado: ResultadoEnfrentamiento,
+    db: Session = Depends(get_db)
+):
+    try:
+        enfrentamiento = db.query(Enfrentamientos).filter(
+            Enfrentamientos.id_enfrentamiento == id_enfrentamiento
+        ).first()
+
+        if not enfrentamiento:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Enfrentamiento con ID {id_enfrentamiento} no encontrado."
+            )
+
+        # Validar que ambos equipos pertenezcan al enfrentamiento
+        # Acceder a los datos del objeto 'resultado'
+        if {resultado.id_equipo_1, resultado.id_equipo_2} != {enfrentamiento.equipo_a, enfrentamiento.equipo_b}:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Los equipos proporcionados no coinciden con los del enfrentamiento."
+            )
+
+        # Asignar los goles al equipo A o B correctamente
+        if resultado.id_equipo_1 == enfrentamiento.equipo_a:
+            enfrentamiento.resultado_a = resultado.goles_equipo_1
+            enfrentamiento.resultado_b = resultado.goles_equipo_2
+        else:
+            enfrentamiento.resultado_a = resultado.goles_equipo_2
+            enfrentamiento.resultado_b = resultado.goles_equipo_1
+
+        # Determinar ganador
+        if enfrentamiento.resultado_a > enfrentamiento.resultado_b:
+            enfrentamiento.ganador = str(enfrentamiento.equipo_a)
+            enfrentamiento.estado = "Finalizado"
+        elif enfrentamiento.resultado_b > enfrentamiento.resultado_a:
+            enfrentamiento.ganador = str(enfrentamiento.equipo_b)
+            enfrentamiento.estado = "Finalizado"
+        else:
+            enfrentamiento.estado = "Empate"
+            enfrentamiento.ganador = None  # En empate, no hay ganador
+
+        db.add(enfrentamiento)
+        db.commit()
+        db.refresh(enfrentamiento)
+
+        enfrentamiento_data = {
+            "id_enfrentamiento": enfrentamiento.id_enfrentamiento,
+            "equipo_a": enfrentamiento.equipo_a,
+            "resultado_a": enfrentamiento.resultado_a,
+            "equipo_b": enfrentamiento.equipo_b,
+            "resultado_b": enfrentamiento.resultado_b,
+            "estado": enfrentamiento.estado
+        }
+
+        if enfrentamiento.estado == "Finalizado":
+            enfrentamiento_data["ganador"] = enfrentamiento.ganador
+
+        return {
+            "mensaje": f"Resultado para el enfrentamiento {id_enfrentamiento} registrado exitosamente.",
+            "enfrentamiento_actualizado": enfrentamiento_data
+        }
+
+    except HTTPException as e:
+        raise e
+
+    except SQLAlchemyError as e:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error al registrar el resultado del enfrentamiento: {str(e)}"
+        )
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Ha ocurrido un error inesperado: {str(e)}"
+        )
+@app.get("/torneos/{id_torneo}/enfrentamientos_finalizados", response_model=EnfrentamientosTorneoResponse)
+async def obtener_enfrentamientos_finalizados(
+    id_torneo: int,
+    db: Session = Depends(get_db),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100)
+):
+    """
+    Obtiene los enfrentamientos finalizados de un torneo con paginación para el scroll infinito.
+    """
+    # Verificar si el torneo existe
+    torneo = db.query(Torneos).filter(Torneos.id_torneo == id_torneo).first()
+    if not torneo:
+        raise HTTPException(status_code=404, detail="Torneo no encontrado.")
+
+    # Buscar enfrentamientos con estado "finalizado" o "empate" y aplicar paginación
+    enfrentamientos = (
+        db.query(Enfrentamientos)
+        .filter(
+            Enfrentamientos.id_torneo == id_torneo,
+            Enfrentamientos.estado.in_(["finalizado", "empate"])
+        )
+        .order_by(Enfrentamientos.fecha.desc(), Enfrentamientos.hora.desc())
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
+    
+    lista_resultados = []
+    for enf in enfrentamientos:
+        equipo_a = db.query(Equipos).filter(Equipos.Id_team == enf.equipo_a).first()
+        equipo_b = db.query(Equipos).filter(Equipos.Id_team == enf.equipo_b).first()
+
+        if not equipo_a or not equipo_b:
+            continue
+
+        enfrentamiento_resultado = EnfrentamientoResultado(
+            id_enfrentamiento=enf.id_enfrentamiento,
+            fecha=enf.fecha,
+            hora=enf.hora,
+            estado=enf.estado,
+            equipo_a=EquipoConResultado(
+                id=equipo_a.Id_team,
+                nombre=equipo_a.nombreteam,
+                logo=equipo_a.logoTeam,
+                resultado=enf.resultado_a
+            ),
+            equipo_b=EquipoConResultado(
+                id=equipo_b.Id_team,
+                nombre=equipo_b.nombreteam,
+                logo=equipo_b.logoTeam,
+                resultado=enf.resultado_b
+            )
+        )
+        lista_resultados.append(enfrentamiento_resultado)
+
+    return EnfrentamientosTorneoResponse(
+        id_torneo=id_torneo,
+        enfrentamientos=lista_resultados
+    )   
 #------------------------------------------USUARIO----------------------------
 
 # Endpoint GET para obtener todos los usuarios a diferencia de el usuario actual
-@app.get("/usuarios/{documento_user}", response_model=list[clie])
-async def obtener_usuarios(documento_user : str, db: Session = Depends(get_db)):
+@app.get("/usuarios/", response_model=List[clie])
+async def obtener_usuarios_paginado(
+    documento_user: str,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db)
+):  
     documento_user = documento_user.strip().lower()
-    # Consultar todos los registros de usuarios en la base de datos en excepcion a el que coincida con documento_user
-    usuarios = db.query(Registro).filter(func.lower(Registro.documento)!=documento_user ).all()
-    # Si no hay usuarios registrados, lanzar un error 404
-    if not usuarios:
+    
+    usuarios = (
+        db.query(Registro)
+        .filter(func.lower(Registro.documento) != documento_user)
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
+
+    if not usuarios and skip == 0:
         raise HTTPException(status_code=404, detail="No se encontraron usuarios")
 
-    # Devolver los usuarios encontrados
     return usuarios
 
 
@@ -1823,7 +3688,7 @@ async def send_message(message: Message, db: Session = Depends(get_db)):
 
     # Crear el nuevo mensaje
     new_message = Mensajes(
-        team_id=message.team_id,
+        team_id=message.team_id,    
         sender=message.sender,  # Aquí se guarda solo el documento del remitente
         content=message.content,
         timestamp=datetime.now()  # Agregar la hora actual
@@ -1866,7 +3731,7 @@ def reportar_usuario(
     db.commit()
     db.refresh(nuevo_reporte)
     return {"mensaje": "Reporte enviado correctamente", "reporte_id": nuevo_reporte.id}
-
+    
 @app.get("/chat/{team_id}")
 def get_messages(team_id: str, db: Session = Depends(get_db)):
     # Obtener los mensajes del equipo
@@ -1980,11 +3845,43 @@ async def subir_publicacion(
 
     return {"mensaje": "Publicación subida exitosamente", "publicacion": nueva_publicacion.id}
 
+PAGE_SIZE = 10
+
 @app.get("/galeria/{id_team}")
-def obtener_galeria(id_team: int, db: Session = Depends(get_db)):
-    publicaciones = db.query(GaleriaEquipo).filter_by(id_team=id_team).all()
-    return publicaciones
- 
+def obtener_galeria(
+    id_team: int,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(PAGE_SIZE, ge=1, le=100),
+    db: Session = Depends(get_db)
+):
+    """
+    Obtiene las publicaciones de la galería de un equipo con paginación,
+    trayendo las más recientes primero.
+    """
+    
+    # 1. Obtener la consulta base (filtrado por equipo)
+    base_query = db.query(GaleriaEquipo).filter_by(id_team=id_team)
+    
+    # 2. Obtener el total de publicaciones (sin paginación)
+    total_publicaciones = base_query.count()
+
+    # 3. Obtener las publicaciones para la página actual (con orden y paginación)
+    publicaciones = (
+        base_query
+        # 🌟 CORRECCIÓN CLAVE: Ordenar por 'id' de forma DESCENDENTE
+        #    Esto garantiza que el post con el ID más alto (más reciente) se liste primero.
+        #    Si usas una columna de fecha/hora, sería: .order_by(desc(GaleriaEquipo.fecha_creacion))
+        .order_by(desc(GaleriaEquipo.id)) 
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
+    
+    # 4. Devolver la lista y el total
+    return {
+        "publicaciones": publicaciones,
+        "total": total_publicaciones
+    }
 @app.delete("/galeria/{id_publicacion}")
 def eliminar_publicacion(id_publicacion: int, db: Session = Depends(get_db)):
     publicacion = db.query(GaleriaEquipo).filter_by(id=id_publicacion).first()
@@ -2000,3 +3897,189 @@ def eliminar_publicacion(id_publicacion: int, db: Session = Depends(get_db)):
     db.delete(publicacion)
     db.commit()
     return {"mensaje": "Publicación eliminada"}
+#cambiar correo
+
+def enviar_correo_actualizacion(destinatario: str, nombre_usuario: str, codigo: str):
+    """
+    Función para enviar un correo con un código de verificación al nuevo correo.
+    """
+    try:
+        with smtplib.SMTP(MAIL_SERVER, MAIL_PORT) as server:
+            server.starttls()
+            # Usa las variables de entorno
+            server.login(MAIL_USERNAME, MAIL_PASSWORD)
+            
+            # Renderiza la nueva plantilla HTML para la actualización de correo
+            template = env.get_template("email_actualizacion.html")
+            html_content = template.render(nombre=nombre_usuario, codigo=codigo)
+
+            msg = MIMEMultipart("alternative")
+            msg["Subject"] = "¡Confirma tu Nuevo Correo para Barrio Gol!"
+            # Usa la variable de entorno
+            msg["From"] = MAIL_USERNAME
+            msg["To"] = destinatario
+            msg.attach(MIMEText(html_content, "html"))
+            
+            # Usa la variable de entorno
+            server.sendmail(MAIL_USERNAME, destinatario, msg.as_string())
+            print("Correo de actualización enviado exitosamente.")
+            return True, None
+    except Exception as e:
+        error_msg = f"Error al enviar el correo de actualización: {e}"
+        logging.error(error_msg)
+        return False, error_msg
+
+
+# Nuevo endpoint para solicitar el código de actualización de correo
+# Se llama cuando el usuario ingresa su nuevo correo y presiona "Enviar código".
+@app.post("/solicitar_codigo_cambio_correo")
+async def solicitar_codigo_cambio_correo(request: CorreoActualizarRequest, db: Session = Depends(get_db)):
+    # 1. Verificar si el nuevo correo ya está en uso por otro usuario
+    usuario_existente = db.query(Registro).filter(Registro.correo == request.nuevo_correo).first()
+    if usuario_existente and usuario_existente.documento != request.documento:
+        raise HTTPException(status_code=400, detail="Este correo ya está asociado a otra cuenta.")
+
+    # 2. Encontrar al usuario actual por su documento
+    usuario_actual = db.query(Registro).filter(Registro.documento == request.documento).first()
+    if not usuario_actual:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+
+    # 3. Generar un código aleatorio y una fecha de expiración
+    codigo = str(random.randint(100000, 999999))
+    expiracion = datetime.utcnow() + timedelta(minutes=10)
+    
+    # 4. Guardar o actualizar el código en la nueva tabla
+    codigo_db = db.query(CodigoActualizacionCorreo).filter(CodigoActualizacionCorreo.documento == request.documento).first()
+    if codigo_db:
+        codigo_db.nuevo_correo = request.nuevo_correo
+        codigo_db.codigo = codigo
+        codigo_db.expiracion = expiracion
+    else:
+        nuevo_codigo = CodigoActualizacionCorreo(
+            documento=request.documento,
+            nuevo_correo=request.nuevo_correo,
+            codigo=codigo,
+            expiracion=expiracion
+        )
+        db.add(nuevo_codigo)
+    
+    db.commit()
+
+    # 5. Enviar el correo con el código
+    exito, error_detalle = enviar_correo_actualizacion(request.nuevo_correo, usuario_actual.nombre, codigo)
+
+    if not exito:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Error al enviar el correo: {error_detalle}")
+
+    return {"mensaje": "Código de verificación enviado a tu nuevo correo."}
+
+# Nuevo endpoint para confirmar el cambio de correo
+# Se llama cuando el usuario ingresa el código recibido y presiona "Confirmar".
+@app.post("/confirmar_cambio_correo")
+async def confirmar_cambio_correo(request: ConfirmarCorreoRequest, db: Session = Depends(get_db)):
+    # 1. Encontrar el código de verificación en la base de datos
+    codigo_db = db.query(CodigoActualizacionCorreo).filter(
+        CodigoActualizacionCorreo.documento == request.documento,
+        CodigoActualizacionCorreo.nuevo_correo == request.nuevo_correo
+    ).first()
+
+    # 2. Verificar que el código exista, coincida y no esté expirado
+    if not codigo_db or codigo_db.codigo != request.codigo or datetime.utcnow() > codigo_db.expiracion:
+        raise HTTPException(status_code=400, detail="Código inválido o expirado.")
+        
+    # 3. Encontrar al usuario actual para actualizar su correo
+    usuario = db.query(Registro).filter(Registro.documento == request.documento).first()
+    if not usuario:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+    
+    # 4. Actualizar el correo del usuario
+    usuario.correo = request.nuevo_correo
+    
+    # 5. Eliminar el código temporal de la base de datos
+    db.delete(codigo_db)
+    db.commit()
+    
+    return {"mensaje": "¡Correo actualizado exitosamente! ¡A seguir haciendo historia en la cancha!"}
+# Crea una función similar a enviar_correo_recuperacion, pero que use el nuevo template
+def enviar_correo_registro(destinatario: str, codigo: str):
+    try:
+        # Usa tu configuración de SMTP
+        with smtplib.SMTP(MAIL_SERVER, MAIL_PORT) as server:
+            server.starttls()
+            server.login(MAIL_USERNAME, MAIL_PASSWORD)
+            
+            # Carga el nuevo template
+            template = env.get_template("email_registro.html")
+            html_content = template.render(codigo=codigo)
+            
+            msg = MIMEMultipart("alternative")
+            msg["Subject"] = "Código de Verificación de Cuenta"
+            msg["From"] = MAIL_USERNAME
+            msg["To"] = destinatario
+            msg.attach(MIMEText(html_content, "html"))
+            
+            server.sendmail(MAIL_USERNAME, destinatario, msg.as_string())
+            return True, None
+    except Exception as e:
+        error_msg = f"Error al enviar el correo de registro: {e}"
+        logging.error(error_msg)
+        return False, error_msg
+    
+
+@app.post("/solicitar_codigo_registro")
+async def solicitar_codigo_registro(request: CorreoRegistroRequest, db: Session = Depends(get_db)):
+    # 1. Verificar si el correo ya está registrado en la tabla principal
+    if db.query(Registro).filter(Registro.correo == request.correo).first():
+        raise HTTPException(status_code=400, detail="Este correo ya se encuentra registrado.")
+    
+    # 2. Generar el código y la fecha de expiración
+    codigo = str(random.randint(100000, 999999))
+    expiracion = datetime.utcnow() + timedelta(minutes=10)
+    
+    # 3. Guardar o actualizar el código en la tabla CodigoRegistro
+    codigo_registro_existente = db.query(CodigoRegistro).filter(CodigoRegistro.correo == request.correo).first()
+    if codigo_registro_existente:
+        codigo_registro_existente.codigo = codigo
+        codigo_registro_existente.expiracion = expiracion
+    else:
+        nuevo_codigo = CodigoRegistro(
+            correo=request.correo,
+            codigo=codigo,
+            expiracion=expiracion
+        )
+        db.add(nuevo_codigo)
+    
+    db.commit()
+
+    # 4. Enviar el correo
+    exito, error_detalle = enviar_correo_registro(request.correo, codigo)
+
+    if not exito:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Error al enviar el correo: {error_detalle}")
+
+    return {"mensaje": "Código de verificación enviado."}
+
+# Asegúrate de importar esto al principio de tu archivo
+# from schemas import CodigoVerificacionRequest, ...
+# from models import CodigoRegistro, ...
+# ... y otras librerías necesarias
+
+@app.post("/verificar_codigo_registro")
+async def verificar_codigo_registro(request: CodigoVerificacionRequest, db: Session = Depends(get_db)):
+    # 1. Encontrar el código en la base de datos
+    codigo_db = db.query(CodigoRegistro).filter(
+        CodigoRegistro.correo == request.correo
+    ).first()       
+
+    # 2. Verificar que el código exista, coincida y no esté expirado
+    if not codigo_db or codigo_db.codigo != request.codigo or not codigo_db.es_valido():
+        raise HTTPException(status_code=400, detail="Código inválido o expirado.")
+        
+    # 3. Si es válido, lo puedes eliminar de la tabla temporal
+    db.delete(codigo_db)
+    db.commit()
+    
+    # 4. Devolver un mensaje de éxito para que el frontend pueda proceder con el registro final
+    return {"mensaje": "Código verificado exitosamente."}

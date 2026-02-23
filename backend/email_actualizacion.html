@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    
+    <title>¡Verifica tu cuenta de Barrio Gol!</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: #0A0A0A;
+            background: radial-gradient(circle, #1c1c1c 0%, #0A0A0A 100%);
+            margin: 0;
+            padding: 0;
+            line-height: 1.6;
+            color: #F5F5DC;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            text-align: center;
+        }
+
+        .container {
+            width: 90%;
+            max-width: 600px;
+            margin: auto;
+            background-color: #0A0A0A;
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.7);
+            border: 1px solid #A67C00;
+            padding: 30px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .container::before {
+            content: '';
+            position: absolute;
+            top: -5px;
+            left: -5px;
+            right: -5px;
+            bottom: -5px;
+            border-radius: 25px;
+            border: 2px solid #A67C00;
+            opacity: 0.3;
+            pointer-events: none;
+        }
+
+        .header {
+            padding-bottom: 25px;
+            border-bottom: 1px solid #A67C00;
+            margin-bottom: 25px;
+        }
+
+        .header h1 {
+            color: #FFD700;
+            font-size: 36px;
+            font-weight: 700;
+            margin: 0;
+            text-shadow: 0 0 10px rgba(255, 215, 0, 0.4);
+            letter-spacing: 1px;
+        }
+
+        .content {
+            padding: 10px 0;
+        }
+
+        .content h3 {
+            font-weight: 600;
+            margin-top: 0;
+            font-size: 26px;
+            color: #FFD700;
+        }
+
+        .content p {
+            color: #F5F5DC;
+            margin-bottom: 20px;
+            font-weight: 300;
+        }
+
+        .code-container {
+            margin: 30px 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .code-box {
+            background-color: #1c1c1c;
+            border: 2px solid #FFD700;
+            padding: 20px 40px;
+            border-radius: 12px;
+            display: inline-block;
+            box-shadow: 0 0 15px rgba(255, 215, 0, 0.5);
+            transition: all 0.3s ease;
+        }
+
+        .code-box:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 20px rgba(255, 215, 0, 0.7);
+        }
+
+        .code {
+            font-size: 38px;
+            font-weight: 700;
+            color: #FFD700;
+            letter-spacing: 10px;
+            user-select: all;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.4);
+        }
+
+        .footer {
+            padding-top: 25px;
+            font-size: 14px;
+            color: #666666;
+            border-top: 1px dashed #A67C00;
+            margin-top: 25px;
+        }
+
+        .footer p {
+            margin: 0;
+        }
+
+        @media screen and (max-width: 480px) {
+            .container {
+                width: 95%;
+                padding: 20px;
+                border-radius: 15px;
+            }
+            .header h1 {
+                font-size: 30px;
+            }
+            .content h3 {
+                font-size: 22px;
+            }
+            .code-box {
+                padding: 15px 30px;
+            }
+            .code {
+                font-size: 30px;
+                letter-spacing: 6px;
+            }
+            .footer {
+                font-size: 12px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Barrio Gol</h1>
+        </div>
+        <div class="content">
+            <h3>¡Hola, {{ nombre }}!</h3>
+            <p>Has solicitado cambiar tu correo electrónico. Para completar el proceso y entrar al terreno de juego, usa el siguiente código de verificación:</p>
+            <div class="code-container">
+                <div class="code-box">
+                    <span class="code">{{ codigo }}</span>
+                </div>
+            </div>
+            <p>Este código es válido por 10 minutos.</p>
+            <p style="color: #666666; font-size: 13px;">Si no solicitaste este cambio, por favor ignora este correo. ¡Tu cuenta está a salvo!</p>
+        </div>
+        <div class="footer">
+            <p>¡Gracias por ser parte de la comunidad, campeón!<br>El equipo de Barrio Gol</p>
+        </div>
+    </div>
+</body>
+</html>

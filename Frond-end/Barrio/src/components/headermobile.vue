@@ -1,93 +1,71 @@
 <template>
-   <nav class="navbar navbar-dark bg-dark fixed-top">
+  <nav class="navbar navbar-dark fixed-top navbar-personalizada">
   <div class="container-fluid">
     <a class="navbar-brand" href="#">Barrio Gol</a>
     <button class="navbar-toggler" type="button" data-bs-toggle="offcanvas" data-bs-target="#offcanvasDarkNavbar" aria-controls="offcanvasDarkNavbar" aria-label="Toggle navigation">
       <span class="navbar-toggler-icon"></span>
     </button>
+    <div class="offcanvas offcanvas-end offcanvas-personalizado" tabindex="-1" id="offcanvasDarkNavbar" aria-labelledby="offcanvasDarkNavbarLabel">
+  <div class="offcanvas-header">
+    <h5 class="offcanvas-title text-white" id="offcanvasDarkNavbarLabel">Menú</h5>
+    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+  </div>
+  
+  <div class="offcanvas-body d-flex flex-column align-items-start">
+    <router-link class="menu-link" to="/Perfil">
+      <img class="menu-img" src="../assets/iconos header/perfil-del-usuario.png" alt="Perfil"> Perfil
+    </router-link>
+
+    <router-link class="menu-link" to="/home">
+      <img class="menu-img" src="../assets/iconos header/hogar.png" alt="Home"> Home
+    </router-link>
+
+    <router-link class="menu-link" to="/torneos">
+      <img class="menu-img" src="../assets/iconos header/torneo.png" alt="Torneo"> Torneos
+    </router-link>
+
+    <router-link class="menu-link" to="/equipos">
+      <img class="menu-img" src="../assets/iconos header/clan.png" alt="Equipo"> Equipos
+    </router-link>
+
+    <router-link class="menu-link" to="/jugadores">
+      <img class="menu-img" src="../assets/imagenes/personas.png" alt="Jugadores"> Jugadores
+    </router-link>
+
+    <router-link class="menu-link" to="/videos">
+      <img class="menu-img" src="../assets/imagenes/video.png" alt="Videos"> Videos
+    </router-link>
+
+    <router-link class="menu-link" to="/stores">
+      <img class="menu-img" src="../assets/imagenes/futbol.png" alt="Tienda"> Tienda
+    </router-link>
+
+    <router-link class="logo-link mt-4" to="/home">
+      <img class="logo-img" src="../assets/imagenes/logo.png" alt="Logo">
+    </router-link>
+  </div>
+</div>
+
     
-    <div class="offcanvas offcanvas-end text-bg-dark" tabindex="-1" id="offcanvasDarkNavbar" aria-labelledby="offcanvasDarkNavbarLabel">
-      <div class="offcanvas-header">
-        <h5 class="offcanvas-title" id="offcanvasDarkNavbarLabel">Menú</h5>
-        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close"></button>
-      </div>
-      
-      <div class="offcanvas-body d-flex flex-column align-items-start">
-        <router-link class="nav-link mb-2" to="/Perfil">
-          <img class="api1 me-2" src="../assets/iconos header/perfil-del-usuario.png" alt="Perfil"> Perfil
-        </router-link>
-        
-        <router-link class="nav-link mb-2" to="/home">
-          <img class="api2 me-2" src="../assets/iconos header/hogar.png" alt="Home"> Home
-        </router-link>
-        
-        <router-link class="nav-link mb-2" to="/torneos">
-          <img class="api3 me-2" src="../assets/iconos header/torneo.png" alt="Torneo"> Torneos
-        </router-link>
-        
-        <router-link class="nav-link mb-2" to="/equipos">
-          <img class="api5 me-2" src="../assets/iconos header/clan.png" alt="Equipo"> Equipos
-        </router-link>
-        
-        <router-link class="nav-link mb-2" to="/jugadores">
-          <img class="api4 me-2" src="../assets/imagenes/personas.png" alt="Jugadores"> Jugadores
-        </router-link>
-        
-        <router-link class="nav-link mb-2" to="/videos">
-          <img class="api4 me-2" src="../assets/imagenes/video.png" alt="Videos"> Videos
-        </router-link>
-        
-        <router-link class="nav-link mb-2 d-flex align-items-center" to="/notificaciones">
-          <svg viewBox="0 0 24 24" fill="none" height="24" width="24" xmlns="http://www.w3.org/2000/svg" class="me-2 text-white">
-            <path d="M12 5.365V3m0 2.365a5.338 5.338 0 0 1 5.133 5.368v1.8c0 2.386 1.867 2.982 1.867 4.175 0 .593 0 1.292-.538 1.292H5.538C5 18 5 17.301 5 16.708c0-1.193 1.867-1.789 1.867-4.175v-1.8A5.338 5.338 0 0 1 12 5.365ZM8.733 18c.094.852.306 1.54.944 2.112a3.48 3.48 0 0 0 4.646 0c.638-.572 1.236-1.26 1.33-2.112h-6.92Z" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke="currentColor"/>
-          </svg>
-          Notificaciones
-        </router-link>
-        
-        <router-link class="nav-link mb-2" to="/stores">
-          <img class="api4 me-2" src="../assets/imagenes/futbol.png" alt="Tienda"> Tienda
-        </router-link>
-        
-        
-        <router-link class="link api8" to="/home">
-        <img class="api8" src="../assets/imagenes/logo.png" alt="Logo">
-      </router-link>
-      <div class="mt-4 text-light small">
-          No tienes Notificaciones Hoy: {{ fecha }}
-        </div>
-      </div>
-    </div>
+
   </div>
 </nav>
-
- 
      </template>
-     
      <script setup>
      import 'bootstrap/dist/css/bootstrap.css'
-     
      // PARA IMPORTAR EL CODIGO DE JAVASCRIPT DE BOOTSTRAP PARA COMPONENTES QUE LO REQUIERAN Y REACTIVOS 
       import 'bootstrap/dist/js/bootstrap.bundle.js'
      </script>
      
 <style scoped>
   /* Estilo para el body */
-  body {
-    background: 
-      linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.3)), 
-      url('../src/assets/imagenes/fondo.jpeg');
-    background-size: cover;
-    background-attachment: fixed;
-    background-position: center;
-    display: flex;
-    justify-content: center; /* Centrado horizontal */
-    align-items: flex-start; /* Centrado vertical */
-    width: auto;
-    height: auto;
-    padding: 0;
-    margin: 0;
-  }
+  .offcanvas-personalizado {
+  background-color: #000000 !important; /* Negro puro */
+  color: white;
+  margin-bottom: 20%;
   
+}
+
   
   #cerrar_sesion_link {
     top: 35%;
@@ -97,6 +75,7 @@
     z-index: 1;
     background: transparent; 
     border: none; 
+    
   }
 .api8 {
     position: relative;
@@ -109,6 +88,70 @@
   .api8:hover {
   animation: bounce 0.6s ease-in-out;
 }
+.navbar-personalizada {
+  background-color: #000000; /* Fondo negro */
+  border-bottom: 2px solid rgba(255, 217, 0, 0.574); /* Línea dorada */
+  padding: 10px 20px;
+  box-shadow: 0 0 2px rgb(255, 244, 32);
+  
+}
+
+.navbar-personalizada .navbar-brand,
+.navbar-personalizada .nav-link {
+  color: white !important; /* Texto blanco */
+  transition: color 0.3s ease;
+  font-family: Georgia, 'Times New Roman', Times, serif;
+}
+
+.navbar-personalizada .nav-link:hover {
+  color: gold !important; /* Dorado al pasar el mouse */
+}
+.menu-link {
+  display: flex;
+  align-items: center;
+  color: white;
+  font-weight: 500;
+  text-decoration: none;
+  padding: 10px 15px;
+  border-radius: 8px;
+  transition: all 0.3s ease;
+  width: 100%;
+}
+
+.menu-link:hover {
+  background-color: #1e1e1e; /* gris oscuro */
+  color: gold;
+  transform: translateX(5px);
+}
+.menu-link:active {
+  background-color: #333333; /* un poco más oscuro */
+  color: #ffd700; /* dorado intenso */
+  transform: translateX(2px) scale(0.98);
+}
+
+.menu-img {
+  filter: invert(1) brightness(1.2) contrast(1.2);
+  width: 30px;
+  height: 30px;
+  margin-right: 10px;
+}
+
+.logo-link {
+  align-self: center;
+}
+
+.logo-img {
+  width: 100px;
+  height: auto;
+  margin-top: 20px;
+  filter: drop-shadow(0 0 5px gold);
+  transition: transform 0.3s ease;
+}
+
+.logo-img:hover {
+  transform: scale(1.05);
+}
+
 
      .loader {
      width: fit-content;
@@ -160,21 +203,7 @@
      border-radius: 25px;
      animation: loop 1s 0s infinite;
      }
-     
-     .notification {
-     position: absolute;
-     left: 50%;
-     transform: translateX(-50%);
-     background-color: #333;
-     color: white;
-     padding: 8px;
-     border-radius: 5px;
-     white-space: nowrap;
-     display: none;
-     font-size: 12px;
-     z-index: 10;
-     top: 45px;
-     }
+    
      
      .loader:hover .notification {
      display: block;

@@ -1,14 +1,15 @@
 <template>
     <div v-if="estado === 'en espera'">
       <torneo_sala_espera />
+
     </div>
   
-    <div v-else-if="estado === 'en sorteo'">
-      
-      <torneoensorteo />
+    <div v-else-if="estado === 'en juego'">
+    
+      <torneoensorteo/>
     </div>
   
-    <div v-else-if="estado === 'finalizado'">
+    <div v-else-if="estado === 'terminado'">
       <ganadortorneo/>
     </div>
   </template>
@@ -20,7 +21,7 @@
   import torneoensorteo from './torneoensorteo.vue'
   import torneo_sala_espera from './torneo_sala_espera.vue'
   import ganadortorneo from './ganadortorneo.vue'
-  
+  import sorteo_espectador from './sorteo_espectador.vue'
   const estado = ref(null)
   const route = useRoute()
     const idTorneo = route.params.id_torneo

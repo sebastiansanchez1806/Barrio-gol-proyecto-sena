@@ -1,11 +1,16 @@
 from pydantic import BaseModel, Field
 from fastapi import File, Form, UploadFile
+<<<<<<< HEAD
 from typing import Optional
 from datetime import date, datetime
 
 from sqlalchemy import Column, DateTime, ForeignKey, Integer, String
 
 from conexion import Base
+=======
+from typing import Optional,List
+from datetime import datetime
+>>>>>>> b528a8b6586f820b9aebb21684c807b3bd85968e
 
 class RegistroBase(BaseModel):
     documento: str = Form(...)
@@ -149,12 +154,15 @@ class videos(BaseModel):
     url: str
     descripcion: str
     likes: int = 0  
+<<<<<<< HEAD
     fecha_subida: datetime 
 
 class ReporteCreate(BaseModel):
     motivo: str
     descripcion: str
     usuario_documento: str 
+=======
+>>>>>>> b528a8b6586f820b9aebb21684c807b3bd85968e
 
 class LikeCreate(BaseModel):
     video_id: int
@@ -168,18 +176,31 @@ class LikeResponse(BaseModel):
 class LikeCountResponse(BaseModel):
     video_id: int
     total_likes: int
+<<<<<<< HEAD
 from pydantic import BaseModel
 from typing import Optional, List
+=======
+
+     
+>>>>>>> b528a8b6586f820b9aebb21684c807b3bd85968e
 
 class Torneo(BaseModel):
     id_torneo: int
     nombre: str
     documento_creador: str
+<<<<<<< HEAD
     tp_futbol: str 
     tipo_torneo: str  
     fecha_inicio: str
     ubicacion: str
     como_llegar: str 
+=======
+    tp_futbol: str  
+    tipo_torneo: str  # Eliminación directa, liga, grupos, etc.
+    fecha_inicio: str
+    ubicacion: str
+    como_llegar: str  
+>>>>>>> b528a8b6586f820b9aebb21684c807b3bd85968e
     lugar: str
     
     imagen_cancha: Optional[UploadFile] = File(None)
@@ -188,7 +209,11 @@ class Torneo(BaseModel):
     premiacion: str
     reglas: str
 
+<<<<<<< HEAD
     categorias: str 
+=======
+    categorias: str  
+>>>>>>> b528a8b6586f820b9aebb21684c807b3bd85968e
     costo_inscripcion: float
 
     torneo_logo: Optional[str] = None  
@@ -204,10 +229,13 @@ class SolicitudTorneo(BaseModel):
     documento_equipo: str
     estado: Optional[str] = "pendiente" 
 
+<<<<<<< HEAD
 class EquipoResponse(BaseModel):
     id: int
     nombre: str
     logo: str
+=======
+>>>>>>> b528a8b6586f820b9aebb21684c807b3bd85968e
 
     class Config:
         orm_mode = True
@@ -322,12 +350,20 @@ class Partidos(BaseModel):
     estado_partido: Optional[str] = "buscando_competidor"
     ganador: Optional[str] = None
     Documento_Creador_P: str
+<<<<<<< HEAD
     creador: CreadorResponse
+=======
+
+>>>>>>> b528a8b6586f820b9aebb21684c807b3bd85968e
     reglas: Optional[str] = None
     como_llegar: Optional[str] = None
     goles_local: int = 0  
     goles_visitantes: int = 0 
+<<<<<<< HEAD
     lugar: Optional[str] = None 
+=======
+
+>>>>>>> b528a8b6586f820b9aebb21684c807b3bd85968e
     class Config:
         from_attributes = True  
 class SolicitudUnirseBase(BaseModel):

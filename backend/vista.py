@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Unifica todas las importaciones en un solo bloque
 import os
 
@@ -10,6 +11,11 @@ import uuid
 from fastapi import FastAPI, UploadFile, File, Form, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect, status
 from jinja2 import Environment, FileSystemLoader
 from sqlalchemy.orm import Session
+=======
+from datetime import datetime
+from fastapi import FastAPI,UploadFile,File ,Form , Depends, HTTPException, Query,WebSocket
+from sqlalchemy.orm import Session,joinedload
+>>>>>>> b528a8b6586f820b9aebb21684c807b3bd85968e
 import bcrypt
 from sqlalchemy import and_, desc, or_
 from modelo import CodigoRecuperacion, CodigoRegistro, Enfrentamientos, NotificacionesEquipo, Registro, SolicitudesIngreso, VideoReport
@@ -17,6 +23,7 @@ import uvicorn
 from pydantic import BaseModel
 from fastapi_socketio import SocketManager
 from conexion import engine, get_db
+<<<<<<< HEAD
 from modelo import Base, Contacto, Jugador, Contacto_usuarios, Equipos, ReporteUsuario, SolicitudesTorneo, UserVideos, Torneos, partidos, Equipos, Registro, Messages as Mensajes
 import modelo
 from schemas import CodigoActualizacionCorreo, CodigoVerificacionRequest, ConfirmarCorreoRequest, CorreoActualizarRequest, CorreoRegistroRequest, CorreoRequest, CreadorResponse, EnfrentamientoResultado, EnfrentamientosTorneoResponse, EquipoConResultado, EquipoResponse, NotificacionEquipoBase, NotificacionEquipoRespuesta, ParticipanteResponse, PartidoFinalizadoResponse, PartidosPaginadosResponse, RegistroBase as clie, LoginRequest, ReporteCreate, ReporteUsuarioSchema, ResultadoEnfrentamiento, ResultadoTorneoCompletoResponse, SolicitudUnion, SolicitudUnirseCreate, StatusTorneoResponse, TorneoResponse, VerificarCodigoRequest, ActualizarContraseñaNuevaRequest, ConfirmarContraseñaRequest, RecuperarContraseñaRequest
@@ -28,9 +35,28 @@ import random
 import socketio
 import requests
 from passlib.context import CryptContext
+=======
+from modelo import Base, Contacto,Jugador,Contacto_usuarios,Equipos, ReporteUsuario, SolicitudesTorneo,UserVideos,Torneos,partidos,Equipos,Registro,Messages as Mensajes
+from schemas import RegistroBase as clie,LoginRequest, ReporteUsuarioSchema, SolicitudUnirseCreate
+from schemas import ContactForm
+from schemas import Contactousuers
+from modelo import GaleriaEquipo
+from schemas import JugadorForm
+from schemas import DatosTeams,Message
+from modelo import Like, UserVideos
+from modelo import SolicitudUnirse
+from schemas import Torneo,Partidos,DatosTeams
+from typing import List, Optional
+from fastapi.middleware.cors import CORSMiddleware
+import socketio
+import requests
+import jwt
+>>>>>>> b528a8b6586f820b9aebb21684c807b3bd85968e
 from fastapi.staticfiles import StaticFiles
 from fastapi import HTTPException
+from fastapi import Response
 import logging
+<<<<<<< HEAD
 from sqlalchemy import func, text
 import schemas
 
@@ -41,12 +67,23 @@ MAIL_USERNAME = os.getenv("MAIL_USERNAME")
 MAIL_PASSWORD = os.getenv("MAIL_PASSWORD")
 MAIL_SERVER = os.getenv("MAIL_SERVER")
 MAIL_PORT = int(os.getenv("MAIL_PORT", 587))
+=======
+from jose import jwt
+from dotenv import load_dotenv
+import os
+from datetime import datetime, timedelta
+from sqlalchemy import func
+from private_routes import privateroutes
+import shutil
+import uuid
+>>>>>>> b528a8b6586f820b9aebb21684c807b3bd85968e
 
 # 3. Define el resto de tu configuración y tu aplicación
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 env = Environment(loader=FileSystemLoader('.'))
 app = FastAPI()
 
+<<<<<<< HEAD
 # Resto del código...
 app.mount("/imagenes", StaticFiles(directory="imagenes"), name="x")
 app.mount("/imagenes_cancha_torneos", StaticFiles(directory="imagenes_cancha_torneos"), name="logospartidos")
@@ -59,6 +96,25 @@ app.mount("/static", StaticFiles(directory="logosteams"), name="static")
 app.mount("/media", StaticFiles(directory="media"), name="media")
 app.mount("/micarpeta", StaticFiles(directory="micarpeta"), name="micarpeta")
 app.mount("/videos", StaticFiles(directory="videos"), name="videos")
+=======
+app.mount("/images_container/sistema/imagenes", StaticFiles(directory="images_container/sistema/imagenes"), name="imagenes")
+app.mount("/images_container/uploads/torneos/cancha_torneos", StaticFiles(directory="images_container/uploads/torneos/cancha_torneos"), name="logospartidos")
+app.mount("/images_container/uploads/torneos/logos", StaticFiles(directory="images_container/uploads/torneos/logos"), name="logos")
+app.mount("/images_container/uploads/torneos/logos_torneos", StaticFiles(directory="images_container/uploads/torneos/logos_torneos"), name="logostorneos")
+app.mount("/images_container/equipos/logospartidos", StaticFiles(directory="images_container/equipos/logospartidos"), name="logospartidos")
+app.mount("/images_container/equipos/logosteams", StaticFiles(directory="images_container/equipos/logosteams"), name="logosteams")
+app.mount("/images_container/sistema/media", StaticFiles(directory="images_container/sistema/media"), name="media")
+app.mount("/images_container/sistema/micarpeta", StaticFiles(directory="images_container/sistema/micarpeta"), name="micarpeta")
+app.mount("/images_container/uploads/videos", StaticFiles(directory="images_container/uploads/videos"), name="videos")
+app.mount("/videos", StaticFiles(directory="videos"), name="videos")
+app.mount("/images_container/uploads/users", StaticFiles(directory="images_container/uploads/users"), name="users")
+app.mount("/sistema", StaticFiles(directory="sistema"), name="sistema")
+
+
+
+## permisos endpoints
+
+>>>>>>> b528a8b6586f820b9aebb21684c807b3bd85968e
 sio = socketio.AsyncServer(
     cors_allowed_origins=["http://localhost:5173"], 
     async_mode='asgi'
@@ -72,6 +128,13 @@ app.add_middleware(
 )
 Base.metadata.create_all(bind=engine)
 connections: list[WebSocket] = []
+load_dotenv()
+
+SECRET_KEY = os.getenv("SECRET_KEY")
+ALGORITHM = os.getenv("ALGORITHM")
+
+if not SECRET_KEY or not ALGORITHM:
+    raise RuntimeError("Faltan variables de entorno")
 
 def enviar_correo_recuperacion(destinatario: str, nombre_usuario: str, codigo: str):
     try:
@@ -178,7 +241,8 @@ async def recuperar_contraseña(request: RecuperarContraseñaRequest, db: Sessio
     return {"mensaje": "Contraseña actualizada exitosamente."}
 ## Endpoint Para Login
 @app.post("/iniciar")
-async def iniciar_sesion(login: LoginRequest, db: Session = Depends(get_db)):
+async def iniciar_sesion(login: LoginRequest, response: Response, db: Session = Depends(get_db)):
+
     cliente = db.query(Registro).filter(Registro.correo == login.correo).first()
     
     if not cliente:     
@@ -187,6 +251,26 @@ async def iniciar_sesion(login: LoginRequest, db: Session = Depends(get_db)):
     if not bcrypt.checkpw(login.contraseña.encode('utf-8'), cliente.contraseña.encode('utf-8')):
         raise HTTPException(status_code=400, detail="Contraseña incorrecta")
     
+    #  Definir tiempos y datos PRIMERO
+    access_token_expires = timedelta(minutes=60)
+    expire = datetime.utcnow() + access_token_expires
+    
+    # Crear el payload
+    payload = {"sub": cliente.correo, "exp": expire}
+    
+    #  Generar el token usando el payload ya definido
+    token_generado = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+    
+    #  Configurar la Cookie en la respuesta
+    response.set_cookie(
+        key="access_token", 
+        value=token_generado, 
+        httponly=True,  
+        max_age=3600,   
+        samesite="lax", 
+        secure=False    # Cambiar a True si usas HTTPS (producción)
+    )
+
     return {
         "documento": cliente.documento,
         "nombreUsuario": cliente.nombre,
@@ -198,12 +282,20 @@ async def iniciar_sesion(login: LoginRequest, db: Session = Depends(get_db)):
         "celular" : cliente.celular,
         "Edad" : cliente.Edad,
         "posicion" : cliente.posicion,
-        "equiposTiene": cliente.equipo_tiene,  # Se añade la clave correcta
+        "equiposTiene": cliente.equipo_tiene,
     }
+    
 ## Endpoint Para Registrar usuarios
+<<<<<<< HEAD
 import random
 @app.post("/insertarc", response_model=clie)
 async def registrar_cliente(
+=======
+
+@app.post("/insertarc", response_model=clie)
+async def registrar_cliente(
+    documento: int = Form(...),
+>>>>>>> b528a8b6586f820b9aebb21684c807b3bd85968e
     fecha_nacimiento: str = Form(...),
     nombre: str = Form(...),
     ciudad: str = Form(...),
@@ -217,6 +309,7 @@ async def registrar_cliente(
     equipos_tiene: Optional[int] = Form(None),
     db: Session = Depends(get_db)
 ):
+<<<<<<< HEAD
     # -------------------------------
     # Generar documento único
     # -------------------------------
@@ -226,6 +319,12 @@ async def registrar_cliente(
         if not db.query(Registro).filter(Registro.documento == numero_aleatorio).first():
             documento = numero_aleatorio
             break
+=======
+    # Validaciones de existencia
+    cliente_existente = db.query(Registro).filter(Registro.correo == correo).first()
+    Name_Exist = db.query(Registro).filter(Registro.nombre == nombre).first()
+    documento_existente = db.query(Registro).filter(Registro.documento == documento).first()
+>>>>>>> b528a8b6586f820b9aebb21684c807b3bd85968e
 
     if not documento:
         raise HTTPException(status_code=500, detail="No se pudo generar un documento único")
@@ -233,21 +332,48 @@ async def registrar_cliente(
     # Validaciones existentes
     if db.query(Registro).filter(Registro.correo == correo).first():
         raise HTTPException(status_code=400, detail="El correo ya está registrado")
+<<<<<<< HEAD
     
     if file and file.content_type not in ["image/jpeg", "image/png", "image/gif", "image/bmp", "image/svg+xml", "image/webp"]:
         raise HTTPException(status_code=400, detail="Formato de archivo no soportado")
 
     # Guardar imagen
+=======
+    if Name_Exist:
+        raise HTTPException(status_code=400, detail="El Nombre Ya Esta Registrado")
+    if documento_existente:
+        raise HTTPException(status_code=400, detail="El documento ya está registrado")
+    
+    if file and file.content_type not in ["image/jpeg", "image/png", "image/gif", "image/bmp", "image/svg+xml", "image/webp"]:
+        raise HTTPException(status_code=400, detail="Formato de archivo no soportado")
+    
+>>>>>>> b528a8b6586f820b9aebb21684c807b3bd85968e
     ruta_Imagen = None
     if file:
-        file_location = f"micarpeta/{file.filename}"
-        os.makedirs("micarpeta", exist_ok=True)
+        # Definimos la ruta de la carpeta 
+        folder_path = os.path.join("images_container", "uploads", "users")
+        
+        # Creamos la estructura completa de carpetas
+        os.makedirs(folder_path, exist_ok=True)
+        
+        # Generamos un nombre único para evitar sobrescribir archivos
+        nombre_archivo = f"{uuid.uuid4()}_{file.filename}"
+        file_location = os.path.join(folder_path, nombre_archivo)
+
+        # Guardamos el archivo físicamente
         with open(file_location, "wb") as buffer:
             buffer.write(await file.read())
-        ruta_Imagen = f"micarpeta/{file.filename}"
+        
+        # Guardamos la ruta relativa para que el Frontend la acceda vía el mount
+        ruta_Imagen = f"images_container/uploads/users/{nombre_archivo}"
+    else:
+        # Asignar una imagen por defecto si no suben nada
+        ruta_Imagen = "sistema/image.png"
 
+    # Encriptación de contraseña
     encriptacion = bcrypt.hashpw(contraseña.encode('utf-8'), bcrypt.gensalt())
 
+    #  Creación del nuevo cliente
     nuevo_cliente = Registro(
         documento=str(documento),
         descripcion=descripcion,
@@ -260,16 +386,30 @@ async def registrar_cliente(
         posicion=posicion,
         contraseña=encriptacion.decode('utf-8'),
         imagen=ruta_Imagen,
+<<<<<<< HEAD
         equipo_tiene=equipos_tiene
     )
 
+=======
+        equipo_tiene=equipos_tiene 
+    )
+
+    #  Creación de datos de contacto
+>>>>>>> b528a8b6586f820b9aebb21684c807b3bd85968e
     datos_contacto_usuario = Contacto_usuarios(
         nombre=nombre,
         email=correo,
         celular=celular,
+<<<<<<< HEAD
         usuario_documento=str(documento)
     )
 
+=======
+        usuario_documento=documento
+    )
+    
+    
+>>>>>>> b528a8b6586f820b9aebb21684c807b3bd85968e
     db.add(nuevo_cliente)
     db.add(datos_contacto_usuario)
     db.commit()
@@ -301,15 +441,18 @@ def crear_pqrs(pqrs: schemas.PQRSCreate, db: Session = Depends(get_db)):
     return nueva_pqrs
 
 
-
-
 #endpoint para ver los videos
+<<<<<<< HEAD
 from sqlalchemy.orm import joinedload
 
 from sqlalchemy.orm import joinedload
 from modelo import UserVideos, Like
 @app.get("/listarvideos_user")
 async def listar_videos2(skip: int = 0, limit: int = 10, db: Session = Depends(get_db)):
+=======
+@app.get("/listarvideos")
+async def listar_videos(db: Session = Depends(get_db)):
+>>>>>>> b528a8b6586f820b9aebb21684c807b3bd85968e
     lista_videos = (
         db.query(UserVideos)
         .options(joinedload(UserVideos.usuario))
@@ -600,11 +743,18 @@ def obtener_usuario(user_id: int, db: Session = Depends(get_db)):
         "equipos_tiene": usuario.equipo_tiene  # Cambio aquí
     }
 
+<<<<<<< HEAD
 from fastapi import FastAPI, Form, File, UploadFile, Depends, HTTPException
 from sqlalchemy.orm import Session
 from typing import Optional
 import os
 import shutil
+=======
+
+
+
+
+>>>>>>> b528a8b6586f820b9aebb21684c807b3bd85968e
 
 ## Endpoint Para Crear la tabla de datos basicos apartir de las pqrs del usuario
 @app.post("/contactos/")
@@ -1116,11 +1266,6 @@ def actualizar_puntos_y_nivel(id_equipo: int, db: Session = Depends(get_db)):
 
 #equipo actualizar------
 
-from fastapi import Form, File, UploadFile, HTTPException
-import os
-
-
-
 @app.put("/usuario/actualizar-foto")
 async def actualizar_foto_perfil(
     correo: str,  # El correo se enviará en el cuerpo de la solicitud
@@ -1426,6 +1571,17 @@ async def actualizar_contraseña_nueva(
     return {"mensaje": "Contraseña actualizada exitosamente."}
 
 
+@app.post("/salir")
+async def cerrar_sesion(response: Response):
+    # Eliminamos la cookie 'access_token'
+    response.delete_cookie(
+        key="access_token",
+        httponly=True,
+        samesite="lax",
+        secure=False  
+    )
+    return {"detail": "Sesión cerrada correctamente"}
+
 ## Endpoint Para Actualizar la descripción sin ID en la URL
 @app.put("/usuario/actualizar-descripcion")
 async def actualizar_descripcion(
@@ -1462,7 +1618,7 @@ router = APIRouter()
 async def subir_video(
     correo: str = Form(...),
     video: UploadFile = File(...),
-    descripcion: str = Form(...),  # Nuevo campo
+    descripcion: str = Form(...),  
     db: Session = Depends(get_db),
 ):
     if video.content_type not in ["video/mp3", "video/mp4", "video/mkv", "video/avi", "video/mov", "video/webm"]:
@@ -1641,6 +1797,7 @@ async def crear_partido(
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Error al crear partido: {str(e)}")
+<<<<<<< HEAD
 MAX_LIMIT = 20
 @app.get("/partidos_finalizados", response_model=PartidosPaginadosResponse)
 async def partidos_finalizados(
@@ -1656,6 +1813,14 @@ async def partidos_finalizados(
     partidos_db_query = db.query(PartidosModel).filter(
         PartidosModel.estado_partido == "finalizado"
     ).order_by(desc(PartidosModel.dia))
+=======
+    
+    
+@app.get("/partidos_finalizados")
+async def partidos_finalizados(db: Session = Depends(get_db)):
+    # Cambiar 'partidos' a un nombre diferente para evitar el conflicto
+    partidos_lista = db.query(PartidosModel).filter(PartidosModel.estado_partido == "finalizado").all()
+>>>>>>> b528a8b6586f820b9aebb21684c807b3bd85968e
 
     partidos_paginados = partidos_db_query.offset(skip).limit(limit + 1).all()
 
@@ -2361,9 +2526,7 @@ async def actualizar_puntos(id_partido: int, db: Session = Depends(get_db)):
 #-------------------------------------TORNEO-----------------------------------------------------------------
 
 
-from fastapi import APIRouter, Form, UploadFile, File, HTTPException, Depends
-from sqlalchemy.orm import Session
-import os, shutil
+
 
 router = APIRouter()
 
@@ -2789,6 +2952,7 @@ async def listar_torneos(db: Session = Depends(get_db)):
         }
         for torneo, nombre_creador, imagen_creador, documento_creador in torneos_con_creador
     ]
+    
 @app.get("/listar_torneo/{id_torneo}")
 async def obtener_torneo_por_id(id_torneo: int, db: Session = Depends(get_db)):
     resultado = (
@@ -2819,6 +2983,7 @@ async def obtener_torneo_por_id(id_torneo: int, db: Session = Depends(get_db)):
     }
 
     return torneo_dict
+
 @app.post("/enviarSolicitud/{id_torneo}")
 def enviar_solicitud(id_torneo: int, id_equipo: str, db: Session = Depends(get_db)):
     try:
@@ -3888,7 +4053,7 @@ def eliminar_publicacion(id_publicacion: int, db: Session = Depends(get_db)):
     if not publicacion:
         raise HTTPException(status_code=404, detail="Publicación no encontrada")
     
-    # Eliminar archivo del sistema (opcional)
+    # Eliminar archivo del sistema 
     try:
         os.remove(publicacion.archivo_url.strip('/'))  # quitar la barra inicial si la tiene
     except:

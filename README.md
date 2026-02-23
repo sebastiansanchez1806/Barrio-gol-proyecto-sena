@@ -239,7 +239,7 @@ app.mount("/images_container/...", StaticFiles(...))
 
 ## 🧑‍💻 Autor
 
-**Kevin Beltrán**
+**Diego sanchez**
 Proyecto full stack con FastAPI + Vue 3
 
 ---
